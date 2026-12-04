@@ -4,9 +4,9 @@
   "generatorVersion": "0.1.13",
   "interfaceVersion": 4,
   "package": "calcit.std",
-  "packageVersion": "0.2.69",
+  "packageVersion": "0.2.70",
   "digestAlgorithm": "fnv1a-128",
-  "contractDigest": "a3814e59b314ad560de8477bc2ae4767",
+  "contractDigest": "f4793a562e5de36b088d2f25f931c79d",
   "contractKind": "native",
   "backends": [
     "rust"
@@ -14,11 +14,11 @@
   "files": [
     {
       "path": "interface.json",
-      "digest": "a3814e59b314ad560de8477bc2ae4767"
+      "digest": "f4793a562e5de36b088d2f25f931c79d"
     },
     {
       "path": "rust/bindings.rs",
-      "digest": "e768039ab409c235eba9154aaa1c9dbf"
+      "digest": "c571e2c506da062e4d594b9e6db674d1"
     }
   ]
 }
