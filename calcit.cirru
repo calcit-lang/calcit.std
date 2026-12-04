@@ -478,6 +478,269 @@
           :require
             calcit.std.$meta :refer $ calcit-dirname
             calcit.std.util :refer $ get-dylib-path decode-string-list
+    'calcit.std.pure $ %{} 'FileEntry
+      :defs $ {}
+        'Md5RoundState $ %{} 'CodeEntry (:doc "|Four 32-bit MD5 digest state words")
+          :code $ quote $ defstruct Md5RoundState (:a Number) (:b Number) (:c Number) (:d Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'add32 $ %{} 'CodeEntry
+          :doc "|32-bit modular addition keeping signed i32 range"
+          :code $ quote $ defn add32 (a b)
+            let
+                s $ &+ a b
+              if (&>= s 2147483648) (&- s 4294967296)
+                if (&< s -2147483648) (&+ s 4294967296) s
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+        'bytes->hex $ %{} 'CodeEntry
+          :doc "|Format list of byte integers 0..255 into lowercase hex string"
+          :code $ quote $ defn bytes->hex (bs idx total acc)
+            if (&>= idx total) acc $ let
+                b $ &list:nth bs idx
+                hi $ bit-and (bit-shr b 4) 15
+                lo $ bit-and b 15
+              recur bs (&+ idx 1) total $ &str:concat acc $ &str:concat (hex-nibble hi) (hex-nibble lo)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number String (-> String)
+        'hex-color-from-seed $ %{} 'CodeEntry
+          :doc "|Pure Static Core 53-bit-safe deterministic #rrggbb color generator for native, JS, and WASM"
+          :code $ quote $ defn hex-color-from-seed (seed)
+            let
+                low24 $ floor $ &- seed
+                  &* 16777216 $ floor $ &/ seed 16777216
+                mix0 $ bit-xor low24 65793
+                r $ bit-or
+                  bit-and (bit-shr mix0 16) 127
+                  , 96
+                g $ bit-or
+                  bit-and (bit-shr mix0 8) 127
+                  , 96
+                b $ bit-or (bit-and mix0 127) 96
+              &str:concat |# $ bytes->hex ([] r g b) 0 3 |
+          :examples $ [] $ quote (hex-color-from-seed 42)
+          :schema $ quote $ Fn Number (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |small-and-unix-ms-seeds)
+            :code $ quote $ let
+                c0 $ calcit.std.pure/hex-color-from-seed 0
+                c1 $ calcit.std.pure/hex-color-from-seed 42
+                c2 $ calcit.std.pure/hex-color-from-seed 1700000000000
+              assert= 7 $ &str:count c0
+              assert= |# $ &str:slice c0 0 1
+              assert= 7 $ &str:count c1
+              assert= |# $ &str:slice c1 0 1
+              assert= 7 $ &str:count c2
+              assert= |# $ &str:slice c2 0 1
+              assert= c2 $ calcit.std.pure/hex-color-from-seed 1700000000000
+            :tags $ #{} :unit
+        'hex-nibble $ %{} 'CodeEntry (:doc "|Lowercase hex character for 0..15")
+          :code $ quote $ defn hex-nibble (n)
+            &str:slice |0123456789abcdef n $ &+ n 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+        'md5 $ %{} 'CodeEntry
+          :doc "|Pure Static Core RFC 1321 MD5 lowercase hex digest compatible with native, JS, and WASM"
+          :code $ quote $ defn md5 (input)
+            let
+                raw $ string->utf8-bytes input
+                padded $ md5-pad-bytes raw
+                init-st $ Md5RoundState :a 1732584193 :b -271733879 :c -1732584194 :d 271733878
+                ks $ md5-k-list
+                ss $ md5-s-list
+                final-st $ md5-process-blocks padded 0 (&list:count padded) init-st ks ss
+              &str:concat
+                md5-word->le-hex $ :a final-st
+                &str:concat
+                  md5-word->le-hex $ :b final-st
+                  &str:concat
+                    md5-word->le-hex $ :c final-st
+                    md5-word->le-hex $ :d final-st
+          :examples $ [] $ quote (md5 |abc)
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc1321-and-utf8-vectors)
+            :code $ quote $ do
+              assert= |d41d8cd98f00b204e9800998ecf8427e $ calcit.std.pure/md5 |
+              assert= |0cc175b9c0f1b6a831c399e269772661 $ calcit.std.pure/md5 |a
+              assert= |900150983cd24fb0d6963f7d28e17f72 $ calcit.std.pure/md5 |abc
+              assert= |f96b697d7cb7938d525a2f31aaf161d0 $ calcit.std.pure/md5 "|message digest"
+              assert= |c3fcd3d76192e4007dfb496cca67e13b $ calcit.std.pure/md5 |abcdefghijklmnopqrstuvwxyz
+              assert= |7eca689f0d3389d9dea66ae112e5cfd7 $ calcit.std.pure/md5 "|你好"
+            :tags $ #{} :unit
+        'md5-compress-block $ %{} 'CodeEntry
+          :doc "|Execute 64 MD5 compression rounds on one 64-byte block"
+          :code $ quote $ defn md5-compress-block (bytes offset st ks ss)
+            let
+                words $ md5-words-from-block bytes offset 0 $ []
+                res $ md5-round-step words 0 st ks ss
+              Md5RoundState :a
+                add32 (:a st) (:a res)
+                , :b
+                  add32 (:b st) (:b res)
+                  , :c
+                    add32 (:c st) (:c res)
+                    , :d $ add32 (:d st) (:d res)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Md5RoundState (List Number) (List Number) (-> Md5RoundState)
+        'md5-k-list $ %{} 'CodeEntry (:doc "|64 signed 32-bit RFC 1321 sine constants")
+          :code $ quote $ defn md5-k-list ()
+            [] -680876936 -389564586 606105819 -1044525330 -176418897 1200080426 -1473231341 -45705983 1770035416 -1958414417 -42063 -1990404162 1804603682 -40341101 -1502002290 1236535329 -165796510 -1069501632 643717713 -373897302 -701558691 38016083 -660478335 -405537848 568446438 -1019803690 -187363961 1163531501 -1444681467 -51403784 1735328473 -1926607734 -378558 -2022574463 1839030562 -35309556 -1530992060 1272893353 -155497632 -1094730640 681279174 -358537222 -722521979 76029189 -640364487 -421815835 530742520 -995338651 -198630844 1126891415 -1416354905 -57434055 1700485571 -1894986606 -1051523 -2054922799 1873313359 -30611744 -1560198380 1309151649 -145523070 -1120210379 718787259 -343485551
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ List Number
+        'md5-pad-bytes $ %{} 'CodeEntry (:doc "|Apply RFC 1321 bit padding to UTF-8 input bytes")
+          :code $ quote $ defn md5-pad-bytes (raw)
+            let
+                orig-len $ &list:count raw
+                bit-lo $ &* orig-len 8
+                with-80 $ append raw 128
+                padded-zeros $ md5-zero-pad with-80
+                b0 $ bit-and bit-lo 255
+                b1 $ bit-and (ushr32 bit-lo 8) 255
+                b2 $ bit-and (ushr32 bit-lo 16) 255
+                b3 $ bit-and (ushr32 bit-lo 24) 255
+              concat padded-zeros $ [] b0 b1 b2 b3 0 0 0 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+        'md5-process-blocks $ %{} 'CodeEntry
+          :doc "|Fold 64-byte padded blocks through MD5 compression"
+          :code $ quote $ defn md5-process-blocks (bytes offset total st ks ss)
+            if (&>= offset total) st $ recur bytes (&+ offset 64) total (md5-compress-block bytes offset st ks ss) ks ss
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number Md5RoundState (List Number) (List Number) (-> Md5RoundState)
+        'md5-round-step $ %{} 'CodeEntry (:doc "|Single MD5 compression round i=0..63")
+          :code $ quote $ defn md5-round-step (words i st ks ss)
+            if (&>= i 64) st $ let
+                a $ :a st
+                b $ :b st
+                c $ :c st
+                d $ :d st
+                f $ cond
+                    &< i 16
+                    bit-or (bit-and b c)
+                      bit-and (bit-not b) d
+                  (&< i 32)
+                    bit-or (bit-and d b)
+                      bit-and (bit-not d) c
+                  (&< i 48)
+                    bit-xor b $ bit-xor c d
+                  true $ bit-xor c $ bit-or b (bit-not d)
+                g $ cond
+                    &< i 16
+                    , i
+                  (&< i 32)
+                    bit-and
+                      &+ (&* 5 i) 1
+                      , 15
+                  (&< i 48)
+                    bit-and
+                      &+ (&* 3 i) 5
+                      , 15
+                  true $ bit-and (&* 7 i) 15
+                k $ &list:nth ks i
+                s $ &list:nth ss i
+                w $ &list:nth words g
+                sum $ add32 (add32 a f) (add32 k w)
+                next-b $ add32 b $ rotl32 sum s
+              recur words (&+ i 1)
+                Md5RoundState :a d :b next-b :c b :d c
+                , ks ss
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Md5RoundState (List Number) (List Number) (-> Md5RoundState)
+        'md5-s-list $ %{} 'CodeEntry (:doc "|64 MD5 left-rotation amounts")
+          :code $ quote $ defn md5-s-list ()
+            [] 7 12 17 22 7 12 17 22 7 12 17 22 7 12 17 22 5 9 14 20 5 9 14 20 5 9 14 20 5 9 14 20 4 11 16 23 4 11 16 23 4 11 16 23 4 11 16 23 6 10 15 21 6 10 15 21 6 10 15 21 6 10 15 21
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ List Number
+        'md5-word->le-hex $ %{} 'CodeEntry
+          :doc "|Format one signed 32-bit word as 8 little-endian lowercase hex chars"
+          :code $ quote $ defn md5-word->le-hex (w)
+            bytes->hex
+              [] (bit-and w 255)
+                bit-and (ushr32 w 8) 255
+                bit-and (ushr32 w 16) 255
+                bit-and (ushr32 w 24) 255
+              , 0 4 |
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+        'md5-words-from-block $ %{} 'CodeEntry
+          :doc "|Decode 16 little-endian signed 32-bit words from 64-byte block"
+          :code $ quote $ defn md5-words-from-block (bytes offset idx acc)
+            if (&>= idx 16) acc $ let
+                p $ &+ offset $ &* idx 4
+                b0 $ &list:nth bytes p
+                b1 $ &list:nth bytes $ &+ p 1
+                b2 $ &list:nth bytes $ &+ p 2
+                b3 $ &list:nth bytes $ &+ p 3
+                w $ bit-or
+                  bit-or b0 $ bit-shl b1 8
+                  bit-or (bit-shl b2 16) (bit-shl b3 24)
+              recur bytes offset (&+ idx 1) (append acc w)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number (List Number)
+            -> $ List Number
+        'md5-zero-pad $ %{} 'CodeEntry (:doc "|Append zero bytes until byte count mod 64 == 56")
+          :code $ quote $ defn md5-zero-pad (acc)
+            if
+              &=
+                bit-and (&list:count acc) 63
+                , 56
+              , acc $ recur $ append acc 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+        'rotl32 $ %{} 'CodeEntry (:doc "|32-bit unsigned left rotation on signed i32")
+          :code $ quote $ defn rotl32 (x n)
+            bit-or (bit-shl x n)
+              ushr32 x $ &- 32 n
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+        'string->utf8-bytes $ %{} 'CodeEntry (:doc "|Encode String into UTF-8 byte list 0..255")
+          :code $ quote $ defn string->utf8-bytes (s)
+            string->utf8-loop s 0 (&str:count s) ([])
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ List Number
+        'string->utf8-loop $ %{} 'CodeEntry (:doc "|UTF-8 codepoint loop matching RFC 3629")
+          :code $ quote $ defn string->utf8-loop (s idx total acc)
+            if (&>= idx total) acc $ let
+                ch $ &str:slice s idx $ &+ idx 1
+                cp $ get-char-code ch
+                next-acc $ cond
+                    &< cp 128
+                    append acc cp
+                  (&< cp 2048)
+                    append
+                      append acc $ bit-or 192 $ bit-shr cp 6
+                      bit-or 128 $ bit-and cp 63
+                  (&< cp 65536)
+                    append
+                      append
+                        append acc $ bit-or 224 $ bit-shr cp 12
+                        bit-or 128 $ bit-and (bit-shr cp 6) 63
+                      bit-or 128 $ bit-and cp 63
+                  true $ append
+                    append
+                      append
+                        append acc $ bit-or 240 $ bit-shr cp 18
+                        bit-or 128 $ bit-and (bit-shr cp 12) 63
+                      bit-or 128 $ bit-and (bit-shr cp 6) 63
+                    bit-or 128 $ bit-and cp 63
+              recur s (&+ idx 1) total next-acc
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (List Number)
+            -> $ List Number
+        'ushr32 $ %{} 'CodeEntry
+          :doc "|32-bit unsigned logical right shift on signed i32"
+          :code $ quote $ defn ushr32 (x n)
+            if (&= n 0) x $ bit-and (bit-shr x n)
+              bit-shr 2147483647 $ &- n 1
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+      :ns $ %{} 'NsEntry
+        :doc "|Pure Static Core hashing and deterministic seed utilities usable across Native, JS, and WASM"
+        :code $ quote $ ns calcit.std.pure
     'calcit.std.rand $ %{} 'FileEntry
       :defs $ {}
         'nanoid! $ %{} 'CodeEntry
