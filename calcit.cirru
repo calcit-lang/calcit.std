@@ -12,6 +12,767 @@
       :modules $ []
       :type-slots $ {}
   :files $ {}
+    'calcit.std.cirru-edn $ %{} 'FileEntry
+      :defs $ {}
+        'AstNode $ %{} 'CodeEntry (:doc "|Indexed Cirru syntax node stored in flat arena")
+          :code $ quote $ defenum AstNode (:leaf String)
+            :list $ List Number
+          :examples $ []
+          :schema $ quote EnumDef
+        'CirruLineFrame $ %{} 'CodeEntry
+          :doc "|Active line/paren frame while parsing Cirru indentation and $"
+          :code $ quote $ defstruct CirruLineFrame (:depth Number) (:is-dollar Bool)
+            :items $ List Number
+          :examples $ []
+          :schema $ quote StructDef
+        'CirruParseResult $ %{} 'CodeEntry
+          :doc "|Parsed Cirru AST output storing root list indices and node arena"
+          :code $ quote $ defstruct CirruParseResult
+            :roots $ List Number
+            :nodes $ List calcit.std.cirru-edn/AstNode
+          :examples $ []
+          :schema $ quote StructDef
+        'CirruParseState $ %{} 'CodeEntry (:doc "|Internal parser state for Cirru syntax arena")
+          :code $ quote $ defstruct CirruParseState
+            :nodes $ List calcit.std.cirru-edn/AstNode
+            :stack $ List calcit.std.cirru-edn/CirruLineFrame
+            :roots $ List Number
+          :examples $ []
+          :schema $ quote StructDef
+        'CirruTok $ %{} 'CodeEntry (:doc "|Lexical token on a single Cirru line")
+          :code $ quote $ defenum CirruTok (:open) (:close) (:dollar) (:atom String)
+          :examples $ []
+          :schema $ quote EnumDef
+        'EdnBuildState $ %{} 'CodeEntry
+          :doc "|Arena accumulator while lowering Cirru AST into EdnNode"
+          :code $ quote $ defstruct EdnBuildState
+            :nodes $ List calcit.std.cirru-edn/EdnNode
+          :examples $ []
+          :schema $ quote StructDef
+        'EdnDoc $ %{} 'CodeEntry (:doc "|Arena-backed parsed Cirru EDN document")
+          :code $ quote $ defstruct EdnDoc (:root Number)
+            :nodes $ List calcit.std.cirru-edn/EdnNode
+          :examples $ []
+          :schema $ quote StructDef
+        'EdnMapPair $ %{} 'CodeEntry
+          :doc "|Key and value EdnNode indices inside an EdnDoc map"
+          :code $ quote $ defstruct EdnMapPair (:key Number) (:val Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'EdnNode $ %{} 'CodeEntry
+          :doc "|Non-recursive indexed Cirru EDN node referencing child arena indices"
+          :code $ quote $ defenum EdnNode (:nil) (:bool Bool) (:number Number) (:tag String) (:string String)
+            :vec $ List Number
+            :map $ List Number
+            :tuple $ List Number
+            :set $ List Number
+          :examples $ []
+          :schema $ quote EnumDef
+        'EdnStep $ %{} 'CodeEntry
+          :doc "|Result step carrying built EdnNode index and updated EdnBuildState"
+          :code $ quote $ defstruct EdnStep (:idx Number) (:st calcit.std.cirru-edn/EdnBuildState)
+          :examples $ []
+          :schema $ quote StructDef
+        'ScanTextStep $ %{} 'CodeEntry (:doc "|Scanned token text and next character cursor")
+          :code $ quote $ defstruct ScanTextStep (:text String) (:next Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'add-cirru-node $ %{} 'CodeEntry
+          :doc "|Append a AstNode and attach its index to parent frame or roots"
+          :code $ quote $ defn add-cirru-node (st node)
+            let
+                idx $ &list:count $ :nodes st
+                next-nodes $ append (:nodes st) node
+                stack $ :stack st
+                sn $ &list:count stack
+              if (&= sn 0)
+                -> st (assoc :nodes next-nodes)
+                  assoc :roots $ append (:roots st) idx
+                let
+                    top $ &list:nth stack $ &- sn 1
+                    rest-stack $ &list:slice stack 0 $ &- sn 1
+                    next-top $ assoc top :items $ append (:items top) idx
+                  -> st (assoc :nodes next-nodes)
+                    assoc :stack $ append rest-stack next-top
+          :examples $ []
+          :schema $ quote $ Fn CirruParseState AstNode (-> CirruParseState)
+        'add-edn-node $ %{} 'CodeEntry
+          :doc "|Append an EdnNode to build state returning EdnStep"
+          :code $ quote $ defn add-edn-node (st node)
+            let
+                idx $ &list:count $ :nodes st
+                next-st $ assoc st :nodes $ append (:nodes st) node
+              EdnStep :idx idx :st next-st
+          :examples $ []
+          :schema $ quote $ Fn EdnBuildState EdnNode (-> EdnStep)
+        'apply-line-toks $ %{} 'CodeEntry
+          :doc "|Feed tokens for one physical line into CirruParseState"
+          :code $ quote $ defn apply-line-toks (st toks idx total depth paren-level)
+            if (&>= idx total)
+              if (&= paren-level 0) (Result :ok st) (Result :err "|Unclosed '(' in Cirru EDN line")
+              let
+                  tok $ &list:nth toks idx
+                match tok
+                  (:atom s)
+                    recur
+                      add-cirru-node st $ AstNode :leaf s
+                      , toks (&+ idx 1) total depth paren-level
+                  (:open)
+                    let
+                        frame $ CirruLineFrame :depth depth :is-dollar false :items $ []
+                      recur
+                        assoc st :stack $ append (:stack st) frame
+                        , toks (&+ idx 1) total depth $ &+ paren-level 1
+                  (:dollar)
+                    let
+                        frame $ CirruLineFrame :depth depth :is-dollar true :items $ []
+                      recur
+                        assoc st :stack $ append (:stack st) frame
+                        , toks (&+ idx 1) total depth paren-level
+                  (:close)
+                    if (&<= paren-level 0) (Result :err "|Unexpected ')' in Cirru EDN line")
+                      match (pop-paren-frame st depth)
+                        (:ok next-st)
+                          recur next-st toks (&+ idx 1) total depth $ &- paren-level 1
+                        (:err msg) (Result :err msg)
+          :examples $ []
+          :schema $ quote $ Fn CirruParseState (List CirruTok) Number Number Number Number
+            -> $ Result CirruParseState String
+        'as-bool $ %{} 'CodeEntry (:doc "|Read Bool from EdnNode at idx")
+          :code $ quote $ defn as-bool (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:bool v) (Result :ok v)
+              _ $ Result :err "|Expected Bool in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result Bool String
+        'as-number $ %{} 'CodeEntry (:doc "|Read Number from EdnNode at idx")
+          :code $ quote $ defn as-number (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:number v) (Result :ok v)
+              _ $ Result :err "|Expected Number in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result Number String
+        'as-opt-string $ %{} 'CodeEntry
+          :doc "|Read Option String from EdnNode (:nil or :string) at idx"
+          :code $ quote $ defn as-opt-string (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:nil) (Result :ok None)
+              (:string s)
+                Result :ok $ Some s
+              _ $ Result :err "|Expected String or nil in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result (Option String) String
+        'as-string $ %{} 'CodeEntry (:doc "|Read String from EdnNode at idx")
+          :code $ quote $ defn as-string (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:string s) (Result :ok s)
+              _ $ Result :err "|Expected String in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result String String
+        'as-tag $ %{} 'CodeEntry
+          :doc "|Read Tag string (without leading ':' or quote) from EdnNode at idx"
+          :code $ quote $ defn as-tag (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:tag t) (Result :ok t)
+              _ $ Result :err "|Expected Tag in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result String String
+        'as-tuple $ %{} 'CodeEntry (:doc "|Read Tuple child indices from EdnNode at idx")
+          :code $ quote $ defn as-tuple (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:tuple xs) (Result :ok xs)
+              _ $ Result :err "|Expected :: Tuple in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result (List Number) String
+        'as-vec $ %{} 'CodeEntry (:doc "|Read Vector child indices from EdnNode at idx")
+          :code $ quote $ defn as-vec (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:vec xs) (Result :ok xs)
+              _ $ Result :err "|Expected [] Vector in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result (List Number) String
+        'close-frames-to-depth $ %{} 'CodeEntry
+          :doc "|Close all open stack frames with depth >= target"
+          :code $ quote $ defn close-frames-to-depth (st target)
+            let
+                stack $ :stack st
+                sn $ &list:count stack
+              if (&= sn 0) st $ let
+                  top $ &list:nth stack $ &- sn 1
+                if
+                  &>= (:depth top) target
+                  recur (pop-top-frame st) target
+                  , st
+          :examples $ []
+          :schema $ quote $ Fn CirruParseState Number (-> CirruParseState)
+        'count-leading-spaces $ %{} 'CodeEntry (:doc "|Count leading ASCII space characters in a line")
+          :code $ quote $ defn count-leading-spaces (line idx n)
+            if (&>= idx n) n $ if
+              &=
+                &str:slice line idx $ &+ idx 1
+                , "| "
+              recur line (&+ idx 1) n
+              , idx
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (-> Number)
+        'eval-cirru-items $ %{} 'CodeEntry
+          :doc "|Evaluate AstNode children into vec or set EdnNode"
+          :code $ quote $ defn eval-cirru-items (cirru-nodes items idx total acc st depth kind)
+            if (&>= idx total)
+              let
+                  node $ if (&= kind |set) (EdnNode :set acc) (EdnNode :vec acc)
+                Result :ok $ add-edn-node st node
+              match
+                eval-cirru-node cirru-nodes (&list:nth items idx) st depth
+                (:err msg) (Result :err msg)
+                (:ok res)
+                  recur cirru-nodes items (&+ idx 1) total
+                    append acc $ :idx res
+                    :st res
+                    , depth kind
+          :examples $ []
+          :schema $ quote $ Fn (List AstNode) (List Number) Number Number (List Number) EdnBuildState Number String
+            -> $ Result EdnStep String
+        'eval-cirru-list $ %{} 'CodeEntry (:doc "|Evaluate a AstNode :list items into EdnNode")
+          :code $ quote $ defn eval-cirru-list (cirru-nodes items st depth)
+            if
+              &<= (&list:count items) 0
+              Result :err "|Empty list is invalid in Cirru EDN"
+              let
+                  head-node $ &list:nth cirru-nodes $ &list:nth items 0
+                match head-node
+                  (:list _)
+                    Result :err "|Expected operator symbol at start of Cirru EDN list"
+                  (:leaf op)
+                    cond
+                        &= op |do
+                        let
+                            cnt $ &list:count items
+                          if (&<= cnt 1)
+                            Result :ok $ add-edn-node st $ EdnNode :nil
+                            eval-cirru-node cirru-nodes
+                              &list:nth items $ &- cnt 1
+                              , st $ &+ depth 1
+                      (or (&= op |{}) (&= op |&{}))
+                        eval-cirru-map cirru-nodes items 1 (&list:count items) ([]) st $ &+ depth 1
+                      (or (&= op |[]) (or (&= op |') (&= op |list)))
+                        eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |vec
+                      (&= op |#{})
+                        eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |set
+                      (&= op |::)
+                        eval-cirru-tuple cirru-nodes items st $ &+ depth 1
+                      true $ Result :err $ &str:concat "|Unsupported Cirru EDN operator: " op
+          :examples $ []
+          :schema $ quote $ Fn (List AstNode) (List Number) EdnBuildState Number
+            -> $ Result EdnStep String
+        'eval-cirru-map $ %{} 'CodeEntry (:doc "|Evaluate {} pair list entries into EdnNode :map")
+          :code $ quote $ defn eval-cirru-map (cirru-nodes items idx total acc st depth)
+            if (&>= idx total)
+              Result :ok $ add-edn-node st $ EdnNode :map acc
+              let
+                  entry-node $ &list:nth cirru-nodes $ &list:nth items idx
+                match entry-node
+                  (:leaf _) (Result :err "|Expected (key val) pair inside {} map")
+                  (:list pair)
+                    if
+                      not $ &= (&list:count pair) 2
+                      Result :err "|Expected 2-element pair inside {} map"
+                      match
+                        eval-cirru-node cirru-nodes (&list:nth pair 0) st depth
+                        (:err msg) (Result :err msg)
+                        (:ok k-res)
+                          match
+                            eval-cirru-node cirru-nodes (&list:nth pair 1) (:st k-res) depth
+                            (:err msg) (Result :err msg)
+                            (:ok v-res)
+                              let
+                                  next-acc $ append
+                                    append acc $ :idx k-res
+                                    :idx v-res
+                                recur cirru-nodes items (&+ idx 1) total next-acc (:st v-res) depth
+          :examples $ []
+          :schema $ quote $ Fn (List AstNode) (List Number) Number Number (List Number) EdnBuildState Number
+            -> $ Result EdnStep String
+        'eval-cirru-node $ %{} 'CodeEntry
+          :doc "|Evaluate a single AstNode at node-idx into EdnNode arena"
+          :code $ quote $ defn eval-cirru-node (cirru-nodes node-idx st depth)
+            if (&> depth 64) (Result :err "|Cirru EDN nesting depth exceeds 64")
+              match (&list:nth cirru-nodes node-idx)
+                (:leaf s)
+                  let
+                      len $ &str:count s
+                    cond
+                        &= s |nil
+                        Result :ok $ add-edn-node st $ EdnNode :nil
+                      (&= s |true)
+                        Result :ok $ add-edn-node st $ EdnNode :bool true
+                      (&= s |false)
+                        Result :ok $ add-edn-node st $ EdnNode :bool false
+                      (and (&> len 0) (&= (&str:slice s 0 1) ||))
+                        Result :ok $ add-edn-node st $ EdnNode :string (&str:slice s 1 len)
+                      (and (&> len 1) (or (&= (&str:slice s 0 1) |:) (&= (&str:slice s 0 1) |')))
+                        Result :ok $ add-edn-node st $ EdnNode :tag (&str:slice s 1 len)
+                      true $ match (parse-float s)
+                        (:ok n)
+                          Result :ok $ add-edn-node st $ EdnNode :number n
+                        (:err _)
+                          Result :err $ &str:concat "|Invalid Cirru EDN atom: " s
+                (:list items) (eval-cirru-list cirru-nodes items st depth)
+          :examples $ []
+          :schema $ quote $ Fn (List AstNode) Number EdnBuildState Number
+            -> $ Result EdnStep String
+        'eval-cirru-tuple $ %{} 'CodeEntry (:doc "|Evaluate :: tag payload... into EdnNode :tuple")
+          :code $ quote $ defn eval-cirru-tuple (cirru-nodes items st depth)
+            if
+              &< (&list:count items) 2
+              Result :err "|:: tuple requires at least a tag"
+              match
+                eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st depth |vec
+                (:err msg) (Result :err msg)
+                (:ok res)
+                  let
+                      vec-idx $ :idx res
+                      next-st $ :st res
+                    match
+                      &list:nth (:nodes next-st) vec-idx
+                      (:vec indices)
+                        if
+                          &< (&list:count indices) 1
+                          Result :err "|:: tuple empty"
+                          match
+                            &list:nth (:nodes next-st) (&list:nth indices 0)
+                            (:tag _)
+                              Result :ok $ add-edn-node next-st $ EdnNode :tuple indices
+                            _ $ Result :err "|:: tuple first element must be a tag"
+                      _ $ Result :err "|Internal error evaluating :: tuple"
+          :examples $ []
+          :schema $ quote $ Fn (List AstNode) (List Number) EdnBuildState Number
+            -> $ Result EdnStep String
+        'fmt-bool $ %{} 'CodeEntry (:doc "|Format Bool literal as Cirru EDN token")
+          :code $ quote $ defn fmt-bool (b) (if b |true |false)
+          :examples $ []
+          :schema $ quote $ Fn Bool (-> String)
+        'fmt-num $ %{} 'CodeEntry (:doc "|Format Number literal as native Cirru EDN token")
+          :code $ quote $ defn fmt-num (n)
+            let
+                wrapped $ format-cirru-edn n true
+              &str:slice wrapped 4 $ &- (&str:count wrapped) 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+        'fmt-opt-str $ %{} 'CodeEntry
+          :doc "|Format Option String as nil or Cirru EDN string token"
+          :code $ quote $ defn fmt-opt-str (o)
+            match o
+              (:none) |nil
+              (:some s) (fmt-str s)
+          :examples $ []
+          :schema $ quote $ Fn (Option String) (-> String)
+        'fmt-str $ %{} 'CodeEntry (:doc "|Format String as exact native Cirru EDN token")
+          :code $ quote $ defn fmt-str (s)
+            let
+                wrapped $ format-cirru-edn s true
+              &str:slice wrapped 4 $ &- (&str:count wrapped) 1
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-plain-and-escaped-leaves)
+            :code $ quote $ do
+              assert= ||abc $ calcit.std.cirru-edn/fmt-str |abc
+              assert= "|\"|a b\"" $ calcit.std.cirru-edn/fmt-str "|a b"
+              assert= ||42 $ calcit.std.cirru-edn/fmt-str |42
+              assert= "|\"|a\\\"b\\nc\"" $ calcit.std.cirru-edn/fmt-str "|a\"b\nc"
+              assert= |:home $ calcit.std.cirru-edn/fmt-tag |home
+              assert= |42 $ calcit.std.cirru-edn/fmt-num 42
+              assert= |true $ calcit.std.cirru-edn/fmt-bool true
+              assert= |false $ calcit.std.cirru-edn/fmt-bool false
+              assert= |nil $ calcit.std.cirru-edn/fmt-opt-str None
+              assert= ||ok $ calcit.std.cirru-edn/fmt-opt-str $ Some |ok
+            :tags $ #{} :unit
+        'fmt-tag $ %{} 'CodeEntry (:doc "|Format Tag name string as :tag token")
+          :code $ quote $ defn fmt-tag (t) (&str:concat |: t)
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+        'map-get-tag $ %{} 'CodeEntry
+          :doc "|Find value index for a :tag key inside EdnNode :map"
+          :code $ quote $ defn map-get-tag (doc map-idx key-tag)
+            match
+              &list:nth (:nodes doc) map-idx
+              (:map flat)
+                map-get-tag-loop doc flat 0 (&list:count flat) key-tag
+              _ None
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number String
+            -> $ Option Number
+        'map-get-tag-loop $ %{} 'CodeEntry
+          :doc "|Linear scan of alternating key/val indices in EdnNode :map"
+          :code $ quote $ defn map-get-tag-loop (doc flat idx total key-tag)
+            if
+              &>= (&+ idx 1) total
+              , None $ let
+                  k-idx $ &list:nth flat idx
+                  v-idx $ &list:nth flat $ &+ idx 1
+                match
+                  &list:nth (:nodes doc) k-idx
+                  (:tag k)
+                    if (&= k key-tag) (Some v-idx)
+                      recur doc flat (&+ idx 2) total key-tag
+                  _ $ recur doc flat (&+ idx 2) total key-tag
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc (List Number) Number Number String
+            -> $ Option Number
+        'map-pairs $ %{} 'CodeEntry (:doc "|Extract list of EdnMapPair from EdnNode :map")
+          :code $ quote $ defn map-pairs (doc map-idx)
+            match
+              &list:nth (:nodes doc) map-idx
+              (:map flat)
+                Result :ok $ map-pairs-loop flat 0 (&list:count flat) ([])
+              _ $ Result :err "|Expected {} Map in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number
+            -> $ Result (List EdnMapPair) String
+        'map-pairs-loop $ %{} 'CodeEntry (:doc "|Build EdnMapPair list from flat map list")
+          :code $ quote $ defn map-pairs-loop (flat idx total acc)
+            if
+              &>= (&+ idx 1) total
+              , acc $ recur flat (&+ idx 2) total $ append acc
+                EdnMapPair :key (&list:nth flat idx) :val $ &list:nth flat $ &+ idx 1
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number (List EdnMapPair)
+            -> $ List EdnMapPair
+        'node-at $ %{} 'CodeEntry (:doc "|Fetch EdnNode at index")
+          :code $ quote $ defn node-at (doc idx)
+            &list:nth (:nodes doc) idx
+          :examples $ []
+          :schema $ quote $ Fn EdnDoc Number (-> EdnNode)
+        'parse-cirru-ast $ %{} 'CodeEntry (:doc "|Parse Cirru source text into CirruParseResult")
+          :code $ quote $ defn parse-cirru-ast (text)
+            let
+                lines $ split-cr-lines text 0 0 (&str:count text) ([])
+                init-st $ CirruParseState :nodes ([]) :stack ([]) :roots $ []
+              parse-cirru-ast-lines lines 0 (&list:count lines) init-st
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result CirruParseResult String
+        'parse-cirru-ast-lines $ %{} 'CodeEntry (:doc "|Fold physical lines into CirruParseState")
+          :code $ quote $ defn parse-cirru-ast-lines (lines idx total st)
+            if (&>= idx total)
+              let
+                  final-st $ close-frames-to-depth st 0
+                Result :ok $ CirruParseResult :roots (:roots final-st) :nodes $ :nodes final-st
+              let
+                  line $ &list:nth lines idx
+                  len $ &str:count line
+                  spaces $ count-leading-spaces line 0 len
+                if
+                  or (&>= spaces len)
+                    &=
+                      &str:slice line spaces $ &+ spaces 1
+                      , |;
+                  recur lines (&+ idx 1) total st
+                  if
+                    not $ &= (bit-and spaces 1) 0
+                    Result :err "|Odd indentation in Cirru EDN"
+                    match
+                      tokenize-line line spaces len $ []
+                      (:err msg) (Result :err msg)
+                      (:ok toks)
+                        if
+                          &= (&list:count toks) 0
+                          recur lines (&+ idx 1) total st
+                          let
+                              depth $ bit-shr spaces 1
+                              st1 $ close-frames-to-depth st depth
+                              stack1 $ :stack st1
+                              sn $ &list:count stack1
+                              parent-depth $ if (&= sn 0) -1 $ :depth
+                                &list:nth stack1 $ &- sn 1
+                            if
+                              &> depth $ &+ parent-depth 1
+                              Result :err "|Invalid indentation jump in Cirru EDN"
+                              let
+                                  line-frame $ CirruLineFrame :depth depth :is-dollar false :items $ []
+                                  st2 $ assoc st1 :stack $ append stack1 line-frame
+                                match
+                                  apply-line-toks st2 toks 0 (&list:count toks) depth 0
+                                  (:err msg) (Result :err msg)
+                                  (:ok next-st)
+                                    recur lines (&+ idx 1) total next-st
+          :examples $ []
+          :schema $ quote $ Fn (List String) Number Number CirruParseState
+            -> $ Result CirruParseResult String
+        'parse-cirru-edn-doc $ %{} 'CodeEntry
+          :doc "|Parse full Cirru EDN text (single-line or indented) into EdnDoc"
+          :code $ quote $ defn parse-cirru-edn-doc (text)
+            match (parse-cirru-ast text)
+              (:err msg) (Result :err msg)
+              (:ok parsed)
+                let
+                    roots $ :roots parsed
+                    cirru-nodes $ :nodes parsed
+                  if
+                    not $ &= (&list:count roots) 1
+                    Result :err "|Expected single Cirru EDN root expression"
+                    let
+                        st0 $ EdnBuildState :nodes $ []
+                      match
+                        eval-cirru-node cirru-nodes (&list:nth roots 0) st0 0
+                        (:err msg) (Result :err msg)
+                        (:ok res)
+                          Result :ok $ EdnDoc :root (:idx res) :nodes $ :nodes (:st res)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result EdnDoc String
+          :tests $ []
+            %{} 'TestEntry (:name |roundtrip-and-errors)
+              :code $ quote $ let
+                  doc1 $ .unwrap $ parse-cirru-edn-doc
+                    format-cirru-edn $ :: :user/sign-up $ [] |alice |pw
+                  top1 $ .unwrap $ as-tuple doc1 (:root doc1)
+                assert= (Result :ok |user/sign-up)
+                  as-tag doc1 $ &list:nth top1 0
+                let
+                    arr $ .unwrap $ as-vec doc1 (&list:nth top1 1)
+                  assert= (Result :ok |alice)
+                    as-string doc1 $ &list:nth arr 0
+                  assert= (Result :ok |pw)
+                    as-string doc1 $ &list:nth arr 1
+                let
+                    multiline $ format-cirru-edn
+                      {}
+                        :sessions $ {}
+                        :users $ {} $ |u1
+                          {} (:id |u1) (:score -12.5) (:ok? true) (:empty |) (:esc "|a\nb \"q\"")
+                      , false
+                    doc2 $ .unwrap $ parse-cirru-edn-doc multiline
+                    root2 $ :root doc2
+                    users-idx $ .unwrap $ map-get-tag doc2 root2 |users
+                    u-pairs $ .unwrap $ map-pairs doc2 users-idx
+                    u1-val $ :val $ &list:nth u-pairs 0
+                    esc-idx $ .unwrap $ map-get-tag doc2 u1-val |esc
+                    score-idx $ .unwrap $ map-get-tag doc2 u1-val |score
+                    ok-idx $ .unwrap $ map-get-tag doc2 u1-val |ok?
+                    empty-idx $ .unwrap $ map-get-tag doc2 u1-val |empty
+                  assert= (Result :ok "|a\nb \"q\"") (as-string doc2 esc-idx)
+                  assert= (Result :ok -12.5) (as-number doc2 score-idx)
+                  assert= (Result :ok true) (as-bool doc2 ok-idx)
+                  assert= (Result :ok |) (as-string doc2 empty-idx)
+                assert "|unclosed paren returns Err" $ .err? $ parse-cirru-edn-doc "|:: :user/sign-up ([] |a"
+                assert "|empty doc returns Err" $ .err? $ parse-cirru-edn-doc "|   \n; comment only\n"
+            %{} 'TestEntry (:name |parses-ws-edn-and-indented-storage)
+              :code $ quote $ do
+                let
+                    wire-res $ calcit.std.cirru-edn/parse-cirru-edn-doc "|:: :router/change $ {} (:name :home) (:title \"|Home\")"
+                    doc $ .unwrap wire-res
+                    items $ .unwrap $ calcit.std.cirru-edn/as-tuple doc (:root doc)
+                    op-tag $ .unwrap $ calcit.std.cirru-edn/as-tag doc
+                      .unwrap $ get items 0
+                    payload-idx $ .unwrap $ get items 1
+                    name-idx $ .unwrap $ calcit.std.cirru-edn/map-get-tag doc payload-idx |name
+                    title-idx $ .unwrap $ calcit.std.cirru-edn/map-get-tag doc payload-idx |title
+                  assert= |router/change op-tag
+                  assert= |home $ .unwrap $ calcit.std.cirru-edn/as-tag doc name-idx
+                  assert= |Home $ .unwrap $ calcit.std.cirru-edn/as-string doc title-idx
+                let
+                    snap-text "|{} (:sessions ({}))\n  :users $ {} $ |u1\n    {} (:id |u1) (:active? true) (:score 42) (:note nil)\n"
+                    snap $ .unwrap $ calcit.std.cirru-edn/parse-cirru-edn-doc snap-text
+                    users-idx $ .unwrap $ calcit.std.cirru-edn/map-get-tag snap (:root snap) |users
+                    pairs $ .unwrap $ calcit.std.cirru-edn/map-pairs snap users-idx
+                    p0 $ .unwrap $ get pairs 0
+                    u1-idx $ :val p0
+                    active-idx $ .unwrap $ calcit.std.cirru-edn/map-get-tag snap u1-idx |active?
+                    score-idx $ .unwrap $ calcit.std.cirru-edn/map-get-tag snap u1-idx |score
+                    note-idx $ .unwrap $ calcit.std.cirru-edn/map-get-tag snap u1-idx |note
+                  assert= |u1 $ .unwrap $ calcit.std.cirru-edn/as-string snap (:key p0)
+                  assert= true $ .unwrap $ calcit.std.cirru-edn/as-bool snap active-idx
+                  assert= 42 $ .unwrap $ calcit.std.cirru-edn/as-number snap score-idx
+                  assert= None $ .unwrap $ calcit.std.cirru-edn/as-opt-string snap note-idx
+                  assert= (Some |u1)
+                    .unwrap $ calcit.std.cirru-edn/as-opt-string snap $ :key p0
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |rejects-invalid-cirru-edn)
+              :code $ quote $ do
+                assert= true $ result:err? $ calcit.std.cirru-edn/parse-cirru-edn-doc "|\"unclosed"
+                assert= true $ result:err? $ calcit.std.cirru-edn/parse-cirru-edn-doc |
+              :tags $ #{} :unit
+        'pop-paren-frame $ %{} 'CodeEntry
+          :doc "|Close dollar frames until matching open-paren frame at same depth"
+          :code $ quote $ defn pop-paren-frame (st depth)
+            let
+                stack $ :stack st
+                sn $ &list:count stack
+              if (&= sn 0) (Result :err "|Unmatched ')' in Cirru EDN")
+                let
+                    top $ &list:nth stack $ &- sn 1
+                  if
+                    not $ &= (:depth top) depth
+                    Result :err "|Mismatched ')' depth in Cirru EDN"
+                    let
+                        next-st $ pop-top-frame st
+                      if (:is-dollar top) (recur next-st depth) (Result :ok next-st)
+          :examples $ []
+          :schema $ quote $ Fn CirruParseState Number
+            -> $ Result CirruParseState String
+        'pop-top-frame $ %{} 'CodeEntry
+          :doc "|Finalize top frame into AstNode :list and append its index to enclosing frame or roots"
+          :code $ quote $ defn pop-top-frame (st)
+            let
+                stack $ :stack st
+                sn $ &list:count stack
+                top $ &list:nth stack $ &- sn 1
+                rest-stack $ &list:slice stack 0 $ &- sn 1
+                list-idx $ &list:count $ :nodes st
+                next-nodes $ append (:nodes st)
+                  AstNode :list $ :items top
+                rsn $ &list:count rest-stack
+              if (&= rsn 0)
+                -> st (assoc :nodes next-nodes)
+                  assoc :stack $ []
+                  assoc :roots $ append (:roots st) list-idx
+                let
+                    parent $ &list:nth rest-stack $ &- rsn 1
+                    prefix $ &list:slice rest-stack 0 $ &- rsn 1
+                    next-parent $ assoc parent :items $ append (:items parent) list-idx
+                  -> st (assoc :nodes next-nodes)
+                    assoc :stack $ append prefix next-parent
+          :examples $ []
+          :schema $ quote $ Fn CirruParseState (-> CirruParseState)
+        'scan-atom $ %{} 'CodeEntry
+          :doc "|Scan an unquoted Cirru atom token until space or paren"
+          :code $ quote $ defn scan-atom (line start idx n)
+            if (&>= idx n)
+              ScanTextStep :text (&str:slice line start idx) :next idx
+              let
+                  ch $ &str:slice line idx $ &+ idx 1
+                if
+                  or (&= ch "| ")
+                    or (&= ch "|(") (&= ch "|)")
+                  ScanTextStep :text (&str:slice line start idx) :next idx
+                  recur line start (&+ idx 1) n
+          :examples $ []
+          :schema $ quote $ Fn String Number Number Number (-> ScanTextStep)
+        'scan-quoted $ %{} 'CodeEntry
+          :doc "|Scan a double-quoted Cirru token handling escape sequences"
+          :code $ quote $ defn scan-quoted (line idx n acc)
+            if (&>= idx n) (Result :err "|Unterminated quoted string in Cirru EDN")
+              let
+                  ch $ &str:slice line idx $ &+ idx 1
+                cond
+                    &= ch "|\""
+                    Result :ok $ ScanTextStep :text acc :next $ &+ idx 1
+                  (&= ch |\)
+                    if
+                      &>= (&+ idx 1) n
+                      Result :err "|Trailing backslash inside Cirru EDN string"
+                      let
+                          esc $ &str:slice line (&+ idx 1) (&+ idx 2)
+                          next-idx $ &+ idx 2
+                        cond
+                            &= esc "|\""
+                            recur line next-idx n $ &str:concat acc "|\""
+                          (&= esc |\)
+                            recur line next-idx n $ &str:concat acc |\
+                          (&= esc |n)
+                            recur line next-idx n $ &str:concat acc "|\n"
+                          (&= esc |t)
+                            recur line next-idx n $ &str:concat acc "|\t"
+                          (&= esc |r)
+                            recur line next-idx n $ &str:concat acc "|"
+                          true $ Result :err $ &str:concat "|Unsupported escape in Cirru EDN: \\" esc
+                  true $ recur line (&+ idx 1) n $ &str:concat acc ch
+          :examples $ []
+          :schema $ quote $ Fn String Number Number String
+            -> $ Result ScanTextStep String
+        'split-cr-lines $ %{} 'CodeEntry (:doc "|Split text into lines stripping optional CR")
+          :code $ quote $ defn split-cr-lines (text start idx n acc)
+            if (&>= idx n)
+              if (&< start n)
+                let
+                    raw $ &str:slice text start n
+                    rlen $ &str:count raw
+                    clean $ if
+                      and (&> rlen 0)
+                        &=
+                          &str:slice raw (&- rlen 1) rlen
+                          , "|"
+                      &str:slice raw 0 $ &- rlen 1
+                      , raw
+                  append acc clean
+                , acc
+              if
+                &=
+                  &str:slice text idx $ &+ idx 1
+                  , "|\n"
+                let
+                    raw $ &str:slice text start idx
+                    rlen $ &str:count raw
+                    clean $ if
+                      and (&> rlen 0)
+                        &=
+                          &str:slice raw (&- rlen 1) rlen
+                          , "|"
+                      &str:slice raw 0 $ &- rlen 1
+                      , raw
+                  recur text (&+ idx 1) (&+ idx 1) n $ append acc clean
+                recur text start (&+ idx 1) n acc
+          :examples $ []
+          :schema $ quote $ Fn String Number Number Number (List String)
+            -> $ List String
+        'tokenize-line $ %{} 'CodeEntry (:doc "|Tokenize a single physical Cirru line")
+          :code $ quote $ defn tokenize-line (line idx n acc)
+            if (&>= idx n) (Result :ok acc)
+              let
+                  ch $ &str:slice line idx $ &+ idx 1
+                cond
+                    &= ch "| "
+                    recur line (&+ idx 1) n acc
+                  (&= ch |;) (Result :ok acc)
+                  (&= ch "|(")
+                    recur line (&+ idx 1) n $ append acc $ CirruTok :open
+                  (&= ch "|)")
+                    recur line (&+ idx 1) n $ append acc $ CirruTok :close
+                  (&= ch |$)
+                    let
+                        is-delim $ or
+                          &= (&+ idx 1) n
+                          let
+                              next-ch $ &str:slice line (&+ idx 1) (&+ idx 2)
+                            or (&= next-ch "| ") (&= next-ch "|)")
+                      if is-delim
+                        recur line (&+ idx 1) n $ append acc $ CirruTok :dollar
+                        let
+                            atom-res $ scan-atom line idx (&+ idx 1) n
+                          recur line (:next atom-res) n $ append acc $ CirruTok :atom (:text atom-res)
+                  (&= ch "|\"")
+                    match
+                      scan-quoted line (&+ idx 1) n |
+                      (:err msg) (Result :err msg)
+                      (:ok res)
+                        recur line (:next res) n $ append acc $ CirruTok :atom (:text res)
+                  true $ let
+                      atom-res $ scan-atom line idx (&+ idx 1) n
+                      atom-s $ :text atom-res
+                      next-idx $ :next atom-res
+                    if (&= atom-s |,) (recur line next-idx n acc)
+                      recur line next-idx n $ append acc $ CirruTok :atom atom-s
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (List CirruTok)
+            -> $ Result (List CirruTok) String
+      :ns $ %{} 'NsEntry
+        :doc "|Pure Static Core Cirru EDN parser and leaf formatter for WASI components"
+        :code $ quote $ ns calcit.std.cirru-edn
     'calcit.std.date $ %{} 'FileEntry
       :defs $ {}
         'Date0 $ %{} 'CodeEntry (:doc |)
