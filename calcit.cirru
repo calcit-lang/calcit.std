@@ -205,6 +205,15 @@
           :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result (List Number) String
+        'cat $ %{} 'CodeEntry (:doc "|Concatenate a list of strings")
+          :code $ quote $ defn cat (xs)
+            foldl xs | $ fn (acc item) (&str:concat acc item)
+          :examples $ []
+          :schema $ quote $ Fn (List String) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |basic)
+            :code $ quote $ assert=
+              cat $ [] |a |b |c
+              , |abc
         'close-frames-to-depth $ %{} 'CodeEntry
           :doc "|Close all open stack frames with depth >= target"
           :code $ quote $ defn close-frames-to-depth (st target)
@@ -366,6 +375,22 @@
           :code $ quote $ defn fmt-bool (b) (if b |true |false)
           :examples $ []
           :schema $ quote $ Fn Bool (-> String)
+        'fmt-map-entries $ %{} 'CodeEntry
+          :doc "|Format rendered key/val entry strings into a single-line Cirru EDN map literal"
+          :code $ quote $ defn fmt-map-entries (entries)
+            if
+              &= (&list:count entries) 0
+              , |{} $ &str:concat "|{} " $ join-spaces entries
+          :examples $ []
+          :schema $ quote $ Fn (List String) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |basic)
+            :code $ quote $ do
+              assert=
+                fmt-map-entries $ []
+                , |{}
+              assert=
+                fmt-map-entries $ [] |a=1 |b=2
+                , "|{} a=1 b=2"
         'fmt-num $ %{} 'CodeEntry (:doc "|Format Number literal as native Cirru EDN token")
           :code $ quote $ defn fmt-num (n)
             let
@@ -405,6 +430,21 @@
           :code $ quote $ defn fmt-tag (t) (&str:concat |: t)
           :examples $ []
           :schema $ quote $ Fn String (-> String)
+        'join-spaces $ %{} 'CodeEntry
+          :doc "|Join a list of non-empty strings with single spaces"
+          :code $ quote $ defn join-spaces (xs)
+            foldl xs | $ fn (acc item)
+              if (&= acc |) item $ &str:concat (&str:concat acc "| ") item
+          :examples $ []
+          :schema $ quote $ Fn (List String) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |basic)
+            :code $ quote $ do
+              assert=
+                join-spaces $ []
+                , |
+              assert=
+                join-spaces $ [] |a |b |c
+                , "|a b c"
         'map-get-tag $ %{} 'CodeEntry
           :doc "|Find value index for a :tag key inside EdnNode :map"
           :code $ quote $ defn map-get-tag (doc map-idx key-tag)
