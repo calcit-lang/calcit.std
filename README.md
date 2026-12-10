@@ -4,7 +4,7 @@ Calcit Rust runtime 的标准原生模块。
 
 ## 对使用者的影响
 
-候选 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用者应等待配套 tag，并在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
+已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用者应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
 
 `join-path` 继续接收变长 String 参数。进程输出、日期和文件系统接口沿用现有类型。
 `calcit-bindgen 0.1.13` 随模块版本重新生成 MD5 绑定，接口差异检查确认 C-safe ABI 兼容。
@@ -20,7 +20,7 @@ Calcit Rust runtime 的标准原生模块。
 原工作流覆盖 Rust fmt/test/clippy、release dylib 和 C-safe 导出，Caps strict、全定义及完整 strict，
 公开 namespace 和 stream-process 入口检查，以及完整类型、未解决 Dynamic 和弃用调用视图。
 运行门禁继续覆盖文件系统和生命周期附带测试、非法读取参数拒绝、文档与异步示例、定时器/进程取消/Ctrl+C 和默认 native 回归。
-验收结果以候选精确提交及实际构建平台为准；macOS 本地通过不能代替 Linux CI 或其他平台 ABI 验收。
+验收结果以精确版本及实际构建平台为准；macOS 本地通过不能代替 Linux CI 或其他平台 ABI 验收。
 
 ```sh
 caps --strict --ci
