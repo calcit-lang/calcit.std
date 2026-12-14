@@ -180,7 +180,7 @@ JSON parsing and serialization now use the Calcit core APIs directly:
 ```cirru
 json-stringify $ {} $ :answer 42
 
-json-parse "|{\"a\": [1, 2], \"b\": 3}"
+json:parse "|{\"a\": [1, 2], \"b\": 3}"
 ```
 
 The former `calcit.std.json` wrappers were removed because their open Dynamic
