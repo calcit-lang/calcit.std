@@ -1167,13 +1167,15 @@
     'calcit.std.path $ %{} 'FileEntry
       :defs $ {}
         'join-path $ %{} 'CodeEntry
-          :doc "|Join multiple path segments into a complete path, handling separators automatically. Example: (join-path \"/home\" \"user\" \"documents\" \"file.txt\")"
-          :code $ quote $ defn join-path (& xs)
+          :doc "|Join multiple path segments into a complete path, handling separators automatically. Example: (join-path ([] \"/home\" \"user\" \"documents\" \"file.txt\"))"
+          :code $ quote $ defn join-path (xs)
             decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |join_path & xs
-          :examples $ [] $ quote (join-path |/home |user |documents |file.txt)
-          :schema $ quote $ Fn (& String) (-> String)
+          :examples $ [] $ quote
+            join-path $ [] |/home |user |documents |file.txt
+          :schema $ quote $ Fn (List String) (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |checked-join)
-            :code $ quote $ assert= |a/b/c.txt (calcit.std.path/join-path |a |b |c.txt)
+            :code $ quote $ assert= |a/b/c.txt
+              calcit.std.path/join-path $ [] |a |b |c.txt
             :tags $ #{} :unit
         'path-basename $ %{} 'CodeEntry
           :doc "|Get the filename part of a path (the last path component). Example: (path-basename \"/home/user/file.txt\")"
@@ -1639,9 +1641,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :io)
         'test-path $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn test-path ()
-            assert= |a/b $ join-path |a |b
-            assert= |a $ join-path |a
-            assert= |a/b/c $ join-path |a |b |c
+            assert= |a/b $ join-path $ [] |a |b
+            assert= |a $ join-path $ [] |a
+            assert= |a/b/c $ join-path $ [] |a |b |c
             assert= |a/b $ path-dirname |a/b/c
             assert= |c $ path-basename |a/b/c
             , &unit
