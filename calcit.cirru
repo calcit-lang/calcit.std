@@ -999,7 +999,7 @@
                   failed $ ref false
                 try (calcit.std.fs/read-dir |tests/fixtures/read-contracts/missing.txt)
                   fn (message)
-                    hint-fn $ Fn String $ -> (List String)
+                    fn-type $ Fn String $ -> (List String)
                     assert= true $ message.includes? |read_dir_calcit_ffi_v1
                     reset! failed true
                     []
@@ -1035,7 +1035,7 @@
                   failed $ ref false
                 try (calcit.std.fs/read-file |tests/fixtures/read-contracts/missing.txt)
                   fn (message)
-                    hint-fn $ Fn String $ -> String
+                    fn-type $ Fn String $ -> String
                     assert= true $ message.includes? |read_file_calcit_ffi_v1
                     reset! failed true
                     , |ignored
@@ -1108,7 +1108,7 @@
                   failed $ ref false
                 try (calcit.std.fs/walk-dir |tests/fixtures/read-contracts/missing.txt)
                   fn (message)
-                    hint-fn $ Fn String $ -> (List String)
+                    fn-type $ Fn String $ -> (List String)
                     assert= true $ message.includes? |walk_dir_calcit_ffi_v1
                     reset! failed true
                     []
@@ -1863,7 +1863,7 @@
                   failed $ ref false
                 try (decode-bool |true)
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     assert= true $ message.includes? "|FFI result decode failed"
                     reset! failed true
                     , false
@@ -1887,7 +1887,7 @@
                   failed $ ref false
                 try (decode-number |3)
                   fn (message)
-                    hint-fn $ Fn String $ -> Number
+                    fn-type $ Fn String $ -> Number
                     assert= true $ message.includes? "|FFI result decode failed"
                     reset! failed true
                     , 0
@@ -1911,7 +1911,7 @@
                   failed $ ref false
                 try (decode-string 1)
                   fn (message)
-                    hint-fn $ Fn String $ -> String
+                    fn-type $ Fn String $ -> String
                     assert= true $ message.includes? "|FFI result decode failed"
                     reset! failed true
                     , |
@@ -1938,7 +1938,7 @@
                 try
                   decode-string-list $ [] |a 1
                   fn (message)
-                    hint-fn $ Fn String $ -> (List String)
+                    fn-type $ Fn String $ -> (List String)
                     assert= true $ message.includes? "|FFI result decode failed"
                     reset! failed true
                     []
@@ -1966,7 +1966,7 @@
                 try
                   decode-tag-number-map $ {} $ :a |one
                   fn (message)
-                    hint-fn $ Fn String $ -> (Map Tag Number)
+                    fn-type $ Fn String $ -> (Map Tag Number)
                     assert= true $ message.includes? "|FFI result decode failed"
                     reset! failed true
                     {}
@@ -1990,7 +1990,7 @@
                   failed $ ref false
                 try (decode-unit |done)
                   fn (message)
-                    hint-fn $ Fn String $ -> Unit
+                    fn-type $ Fn String $ -> Unit
                     assert= true $ message.includes? "|FFI result decode failed"
                     reset! failed true
                     , &unit
