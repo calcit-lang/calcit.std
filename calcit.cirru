@@ -1166,6 +1166,33 @@
             calcit.std.util :refer $ get-dylib-path decode-string
     'calcit.std.path $ %{} 'FileEntry
       :defs $ {}
+        'find-ext-dot-index $ %{} 'CodeEntry
+          :doc "|Internal helper returning the index of the extension dot in a path string."
+          :code $ quote $ defn find-ext-dot-index (p)
+            let
+                n $ &str:count p
+              loop
+                  idx $ &- n 1
+                if (&< idx 0) None $ let
+                    ch $ &str:slice p idx $ &+ idx 1
+                  cond
+                      or (&= ch |/) (&= ch |\)
+                      , None
+                    (&= ch |.)
+                      if
+                        or
+                          &= idx $ &- n 1
+                          &= idx 0
+                        , None $ let
+                            prev $ &str:slice p (&- idx 1) idx
+                          if
+                            or (&= prev |/) (&= prev |\)
+                            , None $ Some idx
+                    true $ recur $ &- idx 1
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Option Number
+          :tags $ #{} :internal
         'join-path $ %{} 'CodeEntry
           :doc "|Join multiple path segments into a complete path, handling separators automatically. Example: (join-path ([] \"/home\" \"user\" \"documents\" \"file.txt\"))"
           :code $ quote $ defn join-path (xs)
@@ -1194,6 +1221,98 @@
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |checked-dirname)
             :code $ quote $ assert= |a/b (calcit.std.path/path-dirname |a/b/c.txt)
+            :tags $ #{} :unit
+        'path-extname $ %{} 'CodeEntry
+          :doc "|Return the file extension including the leading dot (e.g. \".txt\"), or \"\" when absent. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn path-extname (p)
+            match (find-ext-dot-index p)
+              (:some idx)
+                &str:slice p idx $ &str:count p
+              (:none) |
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |extname-cases)
+            :code $ quote $ do
+              assert= |.txt $ calcit.std.path/path-extname |foo/bar.txt
+              assert= |.gz $ calcit.std.path/path-extname |a/b.tar.gz
+              assert= | $ calcit.std.path/path-extname |a.b/c
+              assert= | $ calcit.std.path/path-extname |.gitignore
+              assert= | $ calcit.std.path/path-extname |foo/.bashrc
+              assert= |.local $ calcit.std.path/path-extname |foo/.env.local
+              assert= | $ calcit.std.path/path-extname |foo/bar.
+              assert= | $ calcit.std.path/path-extname |..
+              assert= | $ calcit.std.path/path-extname |.
+              assert= | $ calcit.std.path/path-extname |
+              assert= | $ calcit.std.path/path-extname |a/b/c/
+              assert= |.rs $ calcit.std.path/path-extname |C:\dir\file.rs
+            :tags $ #{} :unit
+        'path-normalize $ %{} 'CodeEntry
+          :doc "|Lexically normalize a POSIX path by collapsing duplicate slashes and resolving \".\" and \"..\" segments. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn path-normalize (p)
+            if
+              &= 0 $ &str:count p
+              , |. $ let
+                  abs? $ p .starts-with? |/
+                  parts $ p .split |/
+                  init-stack $ []
+                  stack $ foldl parts init-stack $ fn (acc seg)
+                    cond
+                        or (&= seg |) (&= seg |.)
+                        , acc
+                      (&= seg |..)
+                        let
+                            n $ &list:count acc
+                            can-pop? $ and (&> n 0)
+                              not=
+                                match (acc .last)
+                                  (:some s) s
+                                  (:none) |
+                                , |..
+                          if can-pop?
+                            &list:slice acc 0 $ &- n 1
+                            if abs? acc $ append acc |..
+                      true $ append acc seg
+                  joined $ join-string stack |/
+                cond
+                  abs? $ &str:concat |/ joined
+                  (&= joined |) |.
+                  true joined
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |normalize-cases)
+            :code $ quote $ do
+              assert= |a/c/d $ calcit.std.path/path-normalize |a/b/../c/./d
+              assert= |/a $ calcit.std.path/path-normalize |/a/b/..
+              assert= |/ $ calcit.std.path/path-normalize |/a/b/../..
+              assert= |/ $ calcit.std.path/path-normalize |/..
+              assert= |/a/b $ calcit.std.path/path-normalize |/../../a//b/
+              assert= |../a/b $ calcit.std.path/path-normalize |../a/b
+              assert= |../b $ calcit.std.path/path-normalize |a/../../b
+              assert= |a/b $ calcit.std.path/path-normalize |a//b/
+              assert= |. $ calcit.std.path/path-normalize |.
+              assert= |a $ calcit.std.path/path-normalize |./a/./
+              assert= |. $ calcit.std.path/path-normalize |
+              assert= |/ $ calcit.std.path/path-normalize |/
+              assert= |/ $ calcit.std.path/path-normalize |///
+            :tags $ #{} :unit
+        'path-strip-ext $ %{} 'CodeEntry
+          :doc "|Strip the file extension from a path if present, preserving directories and dotfiles without extension. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn path-strip-ext (p)
+            match (find-ext-dot-index p)
+              (:some idx) (&str:slice p 0 idx)
+              (:none) p
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |strip-ext-cases)
+            :code $ quote $ do
+              assert= |foo/bar $ calcit.std.path/path-strip-ext |foo/bar.txt
+              assert= |a/b.tar $ calcit.std.path/path-strip-ext |a/b.tar.gz
+              assert= |a.b/c $ calcit.std.path/path-strip-ext |a.b/c
+              assert= |.gitignore $ calcit.std.path/path-strip-ext |.gitignore
+              assert= |foo/.bashrc $ calcit.std.path/path-strip-ext |foo/.bashrc
+              assert= |foo/.env $ calcit.std.path/path-strip-ext |foo/.env.local
+              assert= |foo/bar. $ calcit.std.path/path-strip-ext |foo/bar.
+              assert= | $ calcit.std.path/path-strip-ext |
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.path
@@ -1306,6 +1425,25 @@
               recur bs (&+ idx 1) total $ &str:concat acc $ &str:concat (hex-nibble hi) (hex-nibble lo)
           :examples $ []
           :schema $ quote $ Fn (List Number) Number Number String (-> String)
+        'clamp $ %{} 'CodeEntry
+          :doc "|Clamp number x into the inclusive range [lo, hi]."
+          :code $ quote $ defn clamp (x lo hi)
+            cond
+                &< x lo
+                , lo
+              (&> x hi) hi
+              true x
+          :examples $ []
+          :schema $ quote $ Fn Number Number Number (-> Number)
+          :tests $ [] $ %{} 'TestEntry (:name |clamp-bounds)
+            :code $ quote $ do
+              assert= 5 $ calcit.std.pure/clamp 5 0 10
+              assert= 0 $ calcit.std.pure/clamp -3 0 10
+              assert= 10 $ calcit.std.pure/clamp 15 0 10
+              assert= 0 $ calcit.std.pure/clamp 0 0 10
+              assert= 10 $ calcit.std.pure/clamp 10 0 10
+              assert= -5 $ calcit.std.pure/clamp -5 -10 -2
+            :tags $ #{} :unit
         'hex-color-from-seed $ %{} 'CodeEntry
           :doc "|Pure Static Core 53-bit-safe deterministic #rrggbb color generator for native, JS, and WASM"
           :code $ quote $ defn hex-color-from-seed (seed)
@@ -1341,6 +1479,34 @@
             &str:slice |0123456789abcdef n $ &+ n 1
           :examples $ []
           :schema $ quote $ Fn Number (-> String)
+        'in-range? $ %{} 'CodeEntry
+          :doc "|Return true when number x lies within the inclusive range [lo, hi]."
+          :code $ quote $ defn in-range? (x lo hi)
+            and (&>= x lo) (&<= x hi)
+          :examples $ []
+          :schema $ quote $ Fn Number Number Number (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |inclusive-range-check)
+            :code $ quote $ do
+              assert= true $ calcit.std.pure/in-range? 5 0 10
+              assert= true $ calcit.std.pure/in-range? 0 0 10
+              assert= true $ calcit.std.pure/in-range? 10 0 10
+              assert= false $ calcit.std.pure/in-range? -1 0 10
+              assert= false $ calcit.std.pure/in-range? 11 0 10
+            :tags $ #{} :unit
+        'lerp $ %{} 'CodeEntry
+          :doc "|Linearly interpolate between a and b by factor t."
+          :code $ quote $ defn lerp (a b t)
+            &+ a $ &* (&- b a) t
+          :examples $ []
+          :schema $ quote $ Fn Number Number Number (-> Number)
+          :tests $ [] $ %{} 'TestEntry (:name |linear-interpolation)
+            :code $ quote $ do
+              assert= 0 $ calcit.std.pure/lerp 0 10 0
+              assert= 10 $ calcit.std.pure/lerp 0 10 1
+              assert= 5 $ calcit.std.pure/lerp 0 10 0.5
+              assert= 12.5 $ calcit.std.pure/lerp 10 20 0.25
+              assert= 5 $ calcit.std.pure/lerp 10 0 0.5
+            :tags $ #{} :unit
         'md5 $ %{} 'CodeEntry
           :doc "|Pure Static Core RFC 1321 MD5 lowercase hex digest compatible with native, JS, and WASM"
           :code $ quote $ defn md5 (input)
@@ -1982,8 +2148,12 @@
             -> $ Expr Unit
           :tests $ []
             %{} 'TestEntry (:name |accepts-nil)
-              :code $ quote $ assert= true
-                identical? &unit $ decode-unit nil
+              :code $ quote $ let
+                  check $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :host)
+                    assert= true $ identical? &unit $ decode-unit nil
+                    , &unit
+                check
               :tags $ #{} :unit
             %{} 'TestEntry (:name |rejects-string)
               :code $ quote $ let
