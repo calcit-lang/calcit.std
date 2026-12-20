@@ -1246,6 +1246,20 @@
               assert= | $ calcit.std.path/path-extname |a/b/c/
               assert= |.rs $ calcit.std.path/path-extname |C:\dir\file.rs
             :tags $ #{} :unit
+        'path-is-abs? $ %{} 'CodeEntry
+          :doc "|Return true when a POSIX path starts with '/'. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn path-is-abs? (p) (p .starts-with? |/)
+          :examples $ []
+          :schema $ quote $ Fn String (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |is-abs-cases)
+            :code $ quote $ do
+              assert= true $ calcit.std.path/path-is-abs? |/
+              assert= true $ calcit.std.path/path-is-abs? |/usr/local/bin
+              assert= false $ calcit.std.path/path-is-abs? |usr/local/bin
+              assert= false $ calcit.std.path/path-is-abs? |./foo
+              assert= false $ calcit.std.path/path-is-abs? |../foo
+              assert= false $ calcit.std.path/path-is-abs? |
+            :tags $ #{} :unit
         'path-normalize $ %{} 'CodeEntry
           :doc "|Lexically normalize a POSIX path by collapsing duplicate slashes and resolving \".\" and \"..\" segments. Pure Static Core across Native, JS, and WASM."
           :code $ quote $ defn path-normalize (p)
@@ -1295,6 +1309,26 @@
               assert= |/ $ calcit.std.path/path-normalize |/
               assert= |/ $ calcit.std.path/path-normalize |///
             :tags $ #{} :unit
+        'path-split $ %{} 'CodeEntry
+          :doc "|Split a POSIX path into non-empty path segments, ignoring leading, trailing, and duplicate slashes. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn path-split (p)
+            let
+                parts $ p .split |/
+                init $ []
+              foldl parts init $ fn (acc seg)
+                if (&= seg |) acc $ append acc seg
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ List String
+          :tests $ [] $ %{} 'TestEntry (:name |split-cases)
+            :code $ quote $ do
+              assert= ([] |a |b |c) (calcit.std.path/path-split |a/b/c)
+              assert= ([] |a |b |c) (calcit.std.path/path-split |/a//b/c/)
+              assert= ([]) (calcit.std.path/path-split |)
+              assert= ([]) (calcit.std.path/path-split |/)
+              assert= ([]) (calcit.std.path/path-split |///)
+              assert= ([] |a |. |b |.. |c) (calcit.std.path/path-split |a/./b/../c)
+            :tags $ #{} :unit
         'path-strip-ext $ %{} 'CodeEntry
           :doc "|Strip the file extension from a path if present, preserving directories and dotfiles without extension. Pure Static Core across Native, JS, and WASM."
           :code $ quote $ defn path-strip-ext (p)
@@ -1313,6 +1347,33 @@
               assert= |foo/.env $ calcit.std.path/path-strip-ext |foo/.env.local
               assert= |foo/bar. $ calcit.std.path/path-strip-ext |foo/bar.
               assert= | $ calcit.std.path/path-strip-ext |
+            :tags $ #{} :unit
+        'path-with-ext $ %{} 'CodeEntry
+          :doc "|Replace or append a file extension on a path. An empty extension strips the existing extension; empty paths, '.', '..', and trailing directory paths are returned unchanged. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn path-with-ext (p ext)
+            cond
+                or (&= p |) (&= p |.) (&= p |..) (p .ends-with? |/) (p .ends-with? |\)
+                , p
+              (&= ext |) (path-strip-ext p)
+              true $ let
+                  base $ path-strip-ext p
+                  normalized-ext $ if (ext .starts-with? |.) ext $ &str:concat |. ext
+                &str:concat base normalized-ext
+          :examples $ []
+          :schema $ quote $ Fn String String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |with-ext-cases)
+            :code $ quote $ do
+              assert= |foo/bar.md $ calcit.std.path/path-with-ext |foo/bar.txt |.md
+              assert= |foo/bar.md $ calcit.std.path/path-with-ext |foo/bar.txt |md
+              assert= |foo/bar.json $ calcit.std.path/path-with-ext |foo/bar |.json
+              assert= |foo/bar $ calcit.std.path/path-with-ext |foo/bar.txt |
+              assert= |a/b.tar.bz2 $ calcit.std.path/path-with-ext |a/b.tar.gz |.bz2
+              assert= |.gitignore.bak $ calcit.std.path/path-with-ext |.gitignore |.bak
+              assert= |foo/.env.prod $ calcit.std.path/path-with-ext |foo/.env.local |prod
+              assert= | $ calcit.std.path/path-with-ext | |.txt
+              assert= |. $ calcit.std.path/path-with-ext |. |.txt
+              assert= |.. $ calcit.std.path/path-with-ext |.. |.txt
+              assert= |a/b/ $ calcit.std.path/path-with-ext |a/b/ |.txt
             :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.path
@@ -1415,6 +1476,23 @@
                 if (&< s -2147483648) (&+ s 4294967296) s
           :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
+        'approx-eq? $ %{} 'CodeEntry
+          :doc "|Return true when numbers a and b differ by at most eps (|a - b| <= eps). Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn approx-eq? (a b eps)
+            &<=
+              abs $ &- a b
+              , eps
+          :examples $ []
+          :schema $ quote $ Fn Number Number Number (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |approx-eq-cases)
+            :code $ quote $ do
+              assert= true $ calcit.std.pure/approx-eq? (&+ 0.1 0.2) 0.3 0.000000001
+              assert= true $ calcit.std.pure/approx-eq? 5 5 0
+              assert= true $ calcit.std.pure/approx-eq? 1.0 1.05 0.0500001
+              assert= false $ calcit.std.pure/approx-eq? 1.0 1.1 0.05
+              assert= true $ calcit.std.pure/approx-eq? -3.14 -3.141 0.01
+              assert= false $ calcit.std.pure/approx-eq? 1 1 -0.1
+            :tags $ #{} :unit
         'bytes->hex $ %{} 'CodeEntry
           :doc "|Format list of byte integers 0..255 into lowercase hex string"
           :code $ quote $ defn bytes->hex (bs idx total acc)
@@ -1665,6 +1743,54 @@
               ushr32 x $ &- 32 n
           :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
+        'round-to $ %{} 'CodeEntry
+          :doc "|Round number x to digits decimal places (positive for fractional places, 0 for nearest integer, negative for powers of 10). Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn round-to (x digits)
+            cond
+                &> digits 0
+                let
+                    factor $ pow 10 digits
+                  &/
+                    round $ &* x factor
+                    , factor
+              (&< digits 0)
+                let
+                    scale $ pow 10 $ &- 0 digits
+                  &*
+                    round $ &/ x scale
+                    , scale
+              true $ round x
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+          :tests $ [] $ %{} 'TestEntry (:name |round-to-cases)
+            :code $ quote $ do
+              assert= 3.14 $ calcit.std.pure/round-to 3.14159 2
+              assert= 3.1416 $ calcit.std.pure/round-to 3.14159 4
+              assert= 4 $ calcit.std.pure/round-to 3.6 0
+              assert= 3 $ calcit.std.pure/round-to 3.4 0
+              assert= -2.6 $ calcit.std.pure/round-to -2.567 1
+              assert= 1200 $ calcit.std.pure/round-to 1234 -2
+              assert= 0 $ calcit.std.pure/round-to 0 3
+            :tags $ #{} :unit
+        'sign $ %{} 'CodeEntry
+          :doc "|Return -1 for negative numbers, 1 for positive numbers, and 0 for zero. Pure Static Core across Native, JS, and WASM."
+          :code $ quote $ defn sign (x)
+            cond
+                &< x 0
+                , -1
+              (&> x 0) 1
+              true 0
+          :examples $ []
+          :schema $ quote $ Fn Number (-> Number)
+          :tests $ [] $ %{} 'TestEntry (:name |sign-cases)
+            :code $ quote $ do
+              assert= 1 $ calcit.std.pure/sign 42
+              assert= 1 $ calcit.std.pure/sign 0.001
+              assert= 0 $ calcit.std.pure/sign 0
+              assert= 0 $ calcit.std.pure/sign -0
+              assert= -1 $ calcit.std.pure/sign -0.5
+              assert= -1 $ calcit.std.pure/sign -100
+            :tags $ #{} :unit
         'string->utf8-bytes $ %{} 'CodeEntry (:doc "|Encode String into UTF-8 byte list 0..255")
           :code $ quote $ defn string->utf8-bytes (s)
             string->utf8-loop s 0 (&str:count s) ([])
