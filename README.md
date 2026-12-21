@@ -168,7 +168,7 @@ calcit calcit.cirru test --tag filesystem --require-match
 
 部署前固定匹配的已发布 CLI，不把本地 unreleased 编译产物当正式兼容证据。
 
-同步子进程执行推荐使用结构化 `execute-result!`，返回 `Result<ProcessResult, String>`：子进程正常或非零退出均返回 `Result :ok (ProcessResult :exit-code ... :success? ... :stdout ... :stderr ...)`（进程被信号终止而无退出码时 `:exit-code` 为 `-1`），命令为空、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 输出均返回 `Result :err <message>`。旧 `execute!` 保留兼容契约，返回 `[stdout stderr]` 字符串列表并在启动失败或非 UTF-8 输出时抛错。流式 `stream!` 取消时立即向子进程发送 `Child::kill` 终止并回收进程。
+同步子进程执行推荐使用结构化 `execute-result!`，返回 `Result<ProcessResult, String>`：子进程正常或非零退出均返回 `Result :ok (ProcessResult :exit-code ... :success? ... :stdout ... :stderr ...)`（进程被信号终止而无退出码时 `:exit-code` 为 `-1`），命令为空、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 输出均返回 `Result :err <message>`。旧 `execute!` 保留兼容契约，返回 `[stdout stderr]` 字符串列表并在启动失败或非 UTF-8 输出时抛错。流式 `stream!` 取消时立即向子进程发送 `Child::kill`，并在输出管道关闭后回收子进程、发送完成事件。
 
 ```cirru
 calcit.std.process/execute-result! ([] |echo |hello) None

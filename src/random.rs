@@ -80,7 +80,8 @@ pub fn f64_to_usize(f: f64) -> Result<usize, String> {
     return Err(format!("usize expected a finite non-negative integer, but got: {f}"));
   }
   if f.fract() == 0.0 {
-    if f >= 0.0 && f <= usize::MAX as f64 {
+    let exclusive_upper = 2.0_f64.powi(usize::BITS as i32);
+    if (0.0..exclusive_upper).contains(&f) {
       Ok(f as usize)
     } else {
       Err(format!("usize expected a non-negative integer in range, but got: {f}"))
@@ -160,5 +161,6 @@ mod tests {
     }
     assert!(call_nanoid(vec![some(Edn::Number(-1.0)), none()]).is_err());
     assert!(call_nanoid(vec![some(Edn::Number(2.5)), none()]).is_err());
+    assert!(f64_to_usize(2.0_f64.powi(usize::BITS as i32)).is_err());
   }
 }

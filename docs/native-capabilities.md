@@ -89,7 +89,7 @@ calcit.std.process/execute-result! ([] |echo |ready) None
 
 - `ProcessResult` 包含 `:exit-code`（`Number`，信号终止无退出码时为 `-1`）、`:success?`（`Bool`）、`:stdout`（`String`）和 `:stderr`（`String`）；非零退出仍返回 `Result :ok`，由调用方按 `:success?` 与 `:exit-code` 决策。
 - 空命令列表、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 字节输出统一返回 `Result :err <message>`；旧 `execute!` 继续返回 `[stdout stderr]` 并在上述错误时抛错。
-- `stream!` 仅消费 UTF-8 行输出（`ProcessOutput :stdout` / `:stderr`）；调用 `.cancel!` / `.cancel-with!` 会立即对子进程执行 `Child::kill`、停止后续普通输出事件并在回收子进程后发送单次 terminal completion。
+- `stream!` 仅消费 UTF-8 行输出（`ProcessOutput :stdout` / `:stderr`）；调用 `.cancel!` / `.cancel-with!` 会立即对子进程执行 `Child::kill`、停止后续普通输出事件，并在输出管道关闭及回收子进程后发送单次 terminal completion。
 - `on-ctrl-c!` 复用进程级单一 `ctrlc` 信号分发器向活跃 `FfiTask` 订阅广播事件；取消单个 `FfiTask` 只注销该订阅，不会终止宿主进程。
 - 进程、操作系统信号、glob、可取消定时器生命周期、时区数据库与密码学属于宿主 capability 模块边界，不进入 Calcit core，也不得在 macro expansion 阶段执行。
 
