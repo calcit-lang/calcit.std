@@ -26,11 +26,11 @@ entry_for:
 
 ## Capability map
 
-- `calcit.std.fs`: file reads/writes, directories, globbing, rename, and line iteration.
+- `calcit.std.fs`: extended native filesystem operations (`append-file!`, `check-write-file!`, `path-exists?`, `create-dir!`, `create-dir-all!`, `rename!`, `glob!`, `walk-dir` files-only, and streaming `read-file-by-line!`), plus throwing compatibility wrappers (`read-file`, `write-file!`, `read-dir`) forwarding to Calcit core `FsPath`.
 - `calcit.std.process`: synchronous execution and cancellable streamed output.
 - `calcit.std.time`: cancellable timeout and interval tasks.
 - `calcit.std.date`: typed Date values, parsing, formatting, extraction, and arithmetic.
-- JSON 解析/序列化使用 core 的受审阅边界，不再引用已删除的 `calcit.std.json`；开放解析结果仍须在进入业务层前 decode 到具体类型。
+- JSON 解析/序列化统一使用 Calcit core 的 `try-parse-json-as` / `format-json-as`（闭合类型往返）或 `json:parse` / `json:stringify` / `json:pretty`（`JsonValue`）；旧 `calcit.std.json` 与对应 Rust FFI 实现（`serde`/`serde_json`）均已移除。
 - `calcit.std.path`: platform-aware path composition and inspection.
 - `calcit.std.rand` and `calcit.std.hash`: random identifiers and hashing helpers.
 
@@ -81,10 +81,9 @@ Cancellation stops ordinary events while preserving exactly one terminal complet
 
 ## Storage boundary
 
-同步读取使用 `calcit.std.fs/read-file/read-dir/walk-dir`，返回具体 `String`
-或 `List<String>`，失败沿 native FFI 抛错。`!` 不表示任何可能失败的读取；
-旧读取名只是带弃用提示的过渡引用。新旧入口不改宿主 symbol，也不把 native
-接口改成 core `FsPath` 的 Result 模型。callback 流式 `read-file-by-line!`
-继续保持独立 blocking 契约。
+基础文本读写与目录枚举优先使用 Calcit core `FsPath`（`.read-text`、`.write-text!`、`.read-dir`、`.walk-dir`），以显式 `Result` 处理错误并保持跨后端一致。
+`calcit.std.fs/read-file`、`write-file!` 与 `read-dir` 已在 Calcit 层转发至 core `FsPath`，保留 `String` / `Unit` / `List<String>` 返回值与失败抛错的兼容契约；旧 `read-file!`、`read-dir!`、`walk-dir!` 仅保留为带弃用提示的过渡引用。
+`calcit.std.fs/walk-dir` 保留 native 实现以维持“仅返回文件、不含目录”的契约（区别于 core `FsPath .walk-dir` 包含目录项）。
+`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 以及 callback 流式 `read-file-by-line!` 继续由 `calcit.std.fs` 提供。
 
 Use filesystem APIs to persist a fully validated serialized value. Write to a snapshot copy during migrations, verify decode/encode equivalence, then replace the live file atomically. Persistent schema evolution belongs to the application, not `calcit.std.fs`.

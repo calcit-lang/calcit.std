@@ -7,7 +7,6 @@ mod ffi;
 calcit_native_ffi::export_async_abi_v1!();
 mod fs;
 mod hash;
-mod json;
 mod path;
 mod process;
 mod random;
@@ -28,7 +27,6 @@ export_calcit_std_ffi!(CALCIT_STD_GENERATED_FFI);
 
 pub use date::{add_duration, format_time, now_bang, parse_time};
 pub use fs::{append_file, glob_call, path_exists, read_dir, read_file, walk_dir, write_file};
-pub use json::{parse_json, stringify_json};
 pub use path::join_path;
 pub use process::execute_command;
 pub use random::{call_nanoid, rand, rand_hex_color, rand_int};
@@ -52,8 +50,6 @@ calcit_native_ffi::export_edn_buffer_method_v1!(rename_path_calcit_ffi_v1, fs::r
 calcit_native_ffi::export_edn_buffer_method_v1!(check_write_file_calcit_ffi_v1, fs::check_write_file);
 calcit_native_ffi::export_edn_buffer_method_v1!(walk_dir_calcit_ffi_v1, fs::walk_dir);
 calcit_native_ffi::export_edn_buffer_method_v1!(glob_call_calcit_ffi_v1, fs::glob_call);
-calcit_native_ffi::export_edn_buffer_method_v1!(parse_json_calcit_ffi_v1, json::parse_json);
-calcit_native_ffi::export_edn_buffer_method_v1!(stringify_json_calcit_ffi_v1, json::stringify_json);
 calcit_native_ffi::export_edn_buffer_method_v1!(join_path_calcit_ffi_v1, path::join_path);
 calcit_native_ffi::export_edn_buffer_method_v1!(path_dirname_calcit_ffi_v1, path::path_dirname);
 calcit_native_ffi::export_edn_buffer_method_v1!(path_basename_calcit_ffi_v1, path::path_basename);

@@ -979,13 +979,17 @@
               assert= false $ calcit.std.fs/path-exists? |tests/fixtures/read-contracts/missing.txt
             :tags $ #{} :filesystem :unit
         'read-dir $ %{} 'CodeEntry
-          :doc "|通过 native 模块列出直接子路径，返回 List<String>，顺序不保证，失败抛错；不执行写入。"
+          :doc "|转发至 Calcit core 的 (.read-dir (fs:path name)) 并将 FsPath 映射为 String 列表，失败抛出异常；新代码请直接使用 (.read-dir (fs:path path)) 获取显式 Result<List<FsPath>, String>。"
           :code $ quote $ defn read-dir (name)
-            decode-string-list $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |read_dir name
+            match
+              .read-dir $ fs:path name
+              (:ok entries)
+                map entries $ fn (entry) (.to-string entry)
+              (:err message) (raise message)
           :examples $ [] $ quote (calcit.std.fs/read-dir |src)
           :schema $ quote $ Fn String
             -> $ List String
-            :features :js-ffi
+            :features :io
           :tests $ []
             %{} 'TestEntry (:name |lists-direct-children)
               :code $ quote $ let
@@ -1000,18 +1004,18 @@
                 try (calcit.std.fs/read-dir |tests/fixtures/read-contracts/missing.txt)
                   fn (message)
                     fn-type $ Fn String $ -> (List String)
-                    assert= true $ message.includes? |read_dir_calcit_ffi_v1
+                    assert= true $ message.includes? |fs-path:read-dir
                     reset! failed true
                     []
                 assert= true @failed
               :tags $ #{} :filesystem :unit
         'read-dir! $ %{} 'CodeEntry
-          :doc "|兼容入口，请改用 read-dir；读取失败仍抛错，结果顺序不保证。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
+          :doc "|已弃用的兼容入口，请改用 Calcit core (.read-dir (fs:path path))（或 calcit.std.fs/read-dir）；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
           :code $ quote $ def read-dir! calcit.std.fs/read-dir
           :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
-            :features :js-ffi
+            :features :io
           :tags $ #{} :deprecated
           :tests $ [] $ %{} 'TestEntry (:name |legacy-directory-read)
             :code $ quote $ let
@@ -1021,11 +1025,14 @@
               assert= true $ items.includes? |tests/fixtures/read-contracts/nested
             :tags $ #{} :filesystem :unit
         'read-file $ %{} 'CodeEntry
-          :doc "|通过 native 模块同步读取 UTF-8 文件，返回 String，失败抛错；不返回 Result，不执行写入。示例见 attached examples。"
+          :doc "|转发至 Calcit core 的 (.read-text (fs:path name))，成功返回 UTF-8 String，失败抛出异常；新代码请直接使用 (.read-text (fs:path path)) 获取显式 Result<String, String>。"
           :code $ quote $ defn read-file (name)
-            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |read_file name
+            match
+              .read-text $ fs:path name
+              (:ok content) content
+              (:err message) (raise message)
           :examples $ [] $ quote (calcit.std.fs/read-file |README.md)
-          :schema $ quote $ Fn String (-> String) (:features :js-ffi)
+          :schema $ quote $ Fn String (-> String) (:features :io)
           :tests $ []
             %{} 'TestEntry (:name |reads-utf8-text)
               :code $ quote $ assert= "|Calcit 😀 native read\n" (calcit.std.fs/read-file |tests/fixtures/read-contracts/hello.txt)
@@ -1036,16 +1043,25 @@
                 try (calcit.std.fs/read-file |tests/fixtures/read-contracts/missing.txt)
                   fn (message)
                     fn-type $ Fn String $ -> String
-                    assert= true $ message.includes? |read_file_calcit_ffi_v1
+                    assert= true $ message.includes? |fs-path:read-text
                     reset! failed true
                     , |ignored
                 assert= true @failed
               :tags $ #{} :filesystem :unit
+            %{} 'TestEntry (:name |matches-core-fspath)
+              :code $ quote $ let
+                  path |tests/fixtures/read-contracts/hello.txt
+                  core-result $ .read-text $ fs:path path
+                match core-result
+                  (:ok expected)
+                    assert= expected $ calcit.std.fs/read-file path
+                  (:err message) (raise message)
+              :tags $ #{} :filesystem :unit
         'read-file! $ %{} 'CodeEntry
-          :doc "|兼容入口，请改用 read-file；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
+          :doc "|已弃用的兼容入口，请改用 Calcit core (.read-text (fs:path path))（或 calcit.std.fs/read-file）；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
           :code $ quote $ def read-file! calcit.std.fs/read-file
           :examples $ []
-          :schema $ quote $ Fn String (-> String) (:features :js-ffi)
+          :schema $ quote $ Fn String (-> String) (:features :io)
           :tags $ #{} :deprecated
           :tests $ [] $ %{} 'TestEntry (:name |legacy-call-and-callback)
             :code $ quote $ let
@@ -1088,7 +1104,7 @@
               assert= |moved $ calcit.std.fs/read-file to
             :tags $ #{} :filesystem :unit
         'walk-dir $ %{} 'CodeEntry
-          :doc "|通过 native 模块递归列出文件路径，返回 List<String>，顺序不保证，失败抛错；不执行写入。"
+          :doc "|通过 native 模块递归列出文件路径（仅文件、不含目录），返回 List<String>，失败抛错；若需跨后端 Result<List<FsPath>, String> 且包含目录项，请直接使用 Calcit core (.walk-dir (fs:path path))。"
           :code $ quote $ defn walk-dir (name)
             decode-string-list $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |walk_dir name
           :examples $ []
@@ -1115,7 +1131,7 @@
                 assert= true @failed
               :tags $ #{} :filesystem :unit
         'walk-dir! $ %{} 'CodeEntry
-          :doc "|兼容入口，请改用 walk-dir；遍历失败仍抛错，结果顺序不保证。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
+          :doc "|已弃用的兼容入口，请改用 walk-dir（仅文件）或 Calcit core (.walk-dir (fs:path path))（含目录且返回 Result）；遍历失败仍抛错。"
           :code $ quote $ def walk-dir! calcit.std.fs/walk-dir
           :examples $ []
           :schema $ quote $ Fn String
@@ -1130,18 +1146,34 @@
               assert= true $ items.includes? |tests/fixtures/read-contracts/nested/second.txt
             :tags $ #{} :filesystem :unit
         'write-file! $ %{} 'CodeEntry
-          :doc "|Write content to file (overwrite). Args: file path, content string. Example: (write-file! \"output.txt\" \"Hello, World!\")"
+          :doc "|转发至 Calcit core 的 (.write-text! (fs:path name) content)，成功返回 Unit，失败抛出异常；新代码请直接使用 (.write-text! (fs:path path) content) 获取显式 Result<Unit, String>。"
           :code $ quote $ defn write-file! (name content)
-            decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |write_file name content
+            match
+              .write-text! (fs:path name) content
+              (:ok _) &unit
+              (:err message) (raise message)
           :examples $ []
-          :schema $ quote $ Fn String String (-> Unit) (:features :js-ffi)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-unit-write)
-            :code $ quote $ let
-                path |target/std-proofs/write-file.txt
-              calcit.std.fs/create-dir-all! |target/std-proofs
-              assert= true $ identical? &unit $ calcit.std.fs/write-file! path |written
-              assert= |written $ calcit.std.fs/read-file path
-            :tags $ #{} :filesystem :unit
+          :schema $ quote $ Fn String String (-> Unit) (:features :io)
+          :tests $ []
+            %{} 'TestEntry (:name |checked-unit-write)
+              :code $ quote $ let
+                  path |target/std-proofs/write-file.txt
+                calcit.std.fs/create-dir-all! |target/std-proofs
+                assert= true $ identical? &unit $ calcit.std.fs/write-file! path |written
+                assert= |written $ calcit.std.fs/read-file path
+              :tags $ #{} :filesystem :unit
+            %{} 'TestEntry (:name |missing-parent-throws)
+              :code $ quote $ let
+                  failed $ ref false
+                try
+                  calcit.std.fs/write-file! |target/std-proofs-missing-parent/nested/file.txt |written
+                  fn (message)
+                    fn-type $ Fn String $ -> Unit
+                    assert= true $ message.includes? |fs-path:write-text
+                    reset! failed true
+                    , &unit
+                assert= true @failed
+              :tags $ #{} :filesystem :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.fs
           :require

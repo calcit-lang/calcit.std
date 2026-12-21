@@ -46,8 +46,6 @@ expected=(
   stream_command_calcit_ffi_async_v1
   on_ctrl_c_calcit_ffi_async_v1
   md5_calcit_ffi_v1
-  parse_json_calcit_ffi_v1
-  stringify_json_calcit_ffi_v1
   join_path_calcit_ffi_v1
   path_dirname_calcit_ffi_v1
   path_basename_calcit_ffi_v1
