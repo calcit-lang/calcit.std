@@ -6,7 +6,7 @@
   "package": "calcit.std",
   "packageVersion": "0.2.85",
   "digestAlgorithm": "fnv1a-128",
-  "contractDigest": "e7303dbaea99dd27e14946f42c5609ad",
+  "contractDigest": "5f62b0b38d1fe979365836b9da55bad3",
   "contractKind": "native",
   "backends": [
     "rust"
@@ -14,7 +14,7 @@
   "files": [
     {
       "path": "interface.json",
-      "digest": "e7303dbaea99dd27e14946f42c5609ad"
+      "digest": "5f62b0b38d1fe979365836b9da55bad3"
     },
     {
       "path": "rust/bindings.rs",

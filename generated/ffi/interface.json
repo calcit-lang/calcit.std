@@ -8,7 +8,7 @@
       "id": "calcit.std.hash/md5",
       "namespace": "calcit.std.hash",
       "name": "md5",
-      "doc": "Calculate MD5 hash of a string. Returns 32-character hexadecimal string. Example: (md5 \"hello\")",
+      "doc": "Calculate legacy non-cryptographic MD5 checksum of a UTF-8 string as a 32-character lowercase hexadecimal string. Do not use for passwords, authentication, or security signatures. Example: (md5 \"hello\")",
       "logical_schema": "(:: 'Fn ({} (:args ([] 'String)) (:features (#{} :js-ffi)) (:return 'String)))",
       "signature": {
         "parameters": [

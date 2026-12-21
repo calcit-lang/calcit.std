@@ -26,13 +26,13 @@ entry_for:
 
 ## Capability map
 
-- `calcit.std.fs`: extended native filesystem operations (`append-file!`, `check-write-file!`, `path-exists?`, `create-dir!`, `create-dir-all!`, `rename!`, `glob!`, `walk-dir` files-only, and streaming `read-file-by-line!`), plus throwing compatibility wrappers (`read-file`, `write-file!`, `read-dir`) forwarding to Calcit core `FsPath`.
-- `calcit.std.process`: synchronous execution and cancellable streamed output.
+- `calcit.std.fs`: extended native filesystem operations (`append-file!` appending content plus a trailing `\n`, `check-write-file!`, `path-exists?`, `create-dir!`, `create-dir-all!`, `rename!`, `glob!`, `walk-dir` files-only, and streaming `read-file-by-line!`), plus throwing compatibility wrappers (`read-file`, `write-file!`, `read-dir`) forwarding to Calcit core `FsPath`.
+- `calcit.std.process`: structured synchronous execution (`execute-result!` returning `Result<ProcessResult, String>`, plus legacy `execute!`), cancellable streamed output (`stream!`), and Ctrl-C signal subscriptions (`on-ctrl-c!`).
 - `calcit.std.time`: cancellable timeout and interval tasks.
 - `calcit.std.date`: typed Date values, parsing, formatting, extraction, and arithmetic.
 - JSON 解析/序列化统一使用 Calcit core 的 `try-parse-json-as` / `format-json-as`（闭合类型往返）或 `json:parse` / `json:stringify` / `json:pretty`（`JsonValue`）；旧 `calcit.std.json` 与对应 Rust FFI 实现（`serde`/`serde_json`）均已移除。
-- `calcit.std.path`: platform-aware path composition and inspection.
-- `calcit.std.rand` and `calcit.std.hash`: random identifiers and hashing helpers.
+- `calcit.std.path`: platform-aware path composition and pure POSIX path helpers.
+- `calcit.std.rand` and `calcit.std.hash`: finite-checked random helpers and legacy non-cryptographic MD5 checksum (`md5` must not be used for passwords or security signatures).
 
 ## Typed FFI contract pilot
 
@@ -79,11 +79,25 @@ Cancellation stops ordinary events while preserving exactly one terminal complet
 不是失败标记。它们与旧 `.cancel` / `.cancel-with` 指向同一 core 实现，
 不改变取消次数、事件顺序或 terminal completion/failure 语义；旧名仅用于迁移兼容。
 
+## Process and signal boundary
+
+同步执行子进程优先使用 `calcit.std.process/execute-result!`，它返回 `Result<ProcessResult, String>`，显式区分进程退出码与宿主启动/解码失败：
+
+```cirru
+calcit.std.process/execute-result! ([] |echo |ready) None
+```
+
+- `ProcessResult` 包含 `:exit-code`（`Number`，信号终止无退出码时为 `-1`）、`:success?`（`Bool`）、`:stdout`（`String`）和 `:stderr`（`String`）；非零退出仍返回 `Result :ok`，由调用方按 `:success?` 与 `:exit-code` 决策。
+- 空命令列表、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 字节输出统一返回 `Result :err <message>`；旧 `execute!` 继续返回 `[stdout stderr]` 并在上述错误时抛错。
+- `stream!` 仅消费 UTF-8 行输出（`ProcessOutput :stdout` / `:stderr`）；调用 `.cancel!` / `.cancel-with!` 会立即对子进程执行 `Child::kill`、停止后续普通输出事件并在回收子进程后发送单次 terminal completion。
+- `on-ctrl-c!` 复用进程级单一 `ctrlc` 信号分发器向活跃 `FfiTask` 订阅广播事件；取消单个 `FfiTask` 只注销该订阅，不会终止宿主进程。
+- 进程、操作系统信号、glob、可取消定时器生命周期、时区数据库与密码学属于宿主 capability 模块边界，不进入 Calcit core，也不得在 macro expansion 阶段执行。
+
 ## Storage boundary
 
 基础文本读写与目录枚举优先使用 Calcit core `FsPath`（`.read-text`、`.write-text!`、`.read-dir`、`.walk-dir`），以显式 `Result` 处理错误并保持跨后端一致。
 `calcit.std.fs/read-file`、`write-file!` 与 `read-dir` 已在 Calcit 层转发至 core `FsPath`，保留 `String` / `Unit` / `List<String>` 返回值与失败抛错的兼容契约；旧 `read-file!`、`read-dir!`、`walk-dir!` 仅保留为带弃用提示的过渡引用。
 `calcit.std.fs/walk-dir` 保留 native 实现以维持“仅返回文件、不含目录”的契约（区别于 core `FsPath .walk-dir` 包含目录项）。
-`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 以及 callback 流式 `read-file-by-line!` 继续由 `calcit.std.fs` 提供。
+`append-file!`（每次写入在末尾追加 `\n`，不存在时创建文件）、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 以及 callback 流式 `read-file-by-line!` 继续由 `calcit.std.fs` 提供。
 
 Use filesystem APIs to persist a fully validated serialized value. Write to a snapshot copy during migrations, verify decode/encode equivalence, then replace the live file atomically. Persistent schema evolution belongs to the application, not `calcit.std.fs`.

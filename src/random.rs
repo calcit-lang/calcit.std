@@ -8,13 +8,20 @@ pub fn rand_number(n: f64) -> f64 {
   y * n
 }
 
+fn validate_finite_number(value: f64, name: &str) -> Result<f64, String> {
+  if !value.is_finite() {
+    return Err(format!("{name} expected a finite number, got: {value}"));
+  }
+  Ok(value)
+}
+
 fn option_number(value: &Edn, name: &str) -> Result<Option<f64>, String> {
   match value {
     Edn::Nil => Ok(None),
-    Edn::Number(n) => Ok(Some(*n)),
+    Edn::Number(n) => validate_finite_number(*n, name).map(Some),
     Edn::Enum(option) if option.variant.as_ref() == "none" && option.extra.is_empty() => Ok(None),
     Edn::Enum(option) if option.variant.as_ref() == "some" && option.extra.len() == 1 => match &option.extra[0] {
-      Edn::Number(n) => Ok(Some(*n)),
+      Edn::Number(n) => validate_finite_number(*n, name).map(Some),
       inner => Err(format!("{name} expected Option<Number>, got some({inner})")),
     },
     other => Err(format!("{name} expected Option<Number>, got: {other}")),
@@ -69,11 +76,14 @@ pub fn rand_int(xs: Vec<Edn>) -> Result<Edn, String> {
 }
 
 pub fn f64_to_usize(f: f64) -> Result<usize, String> {
+  if !f.is_finite() {
+    return Err(format!("usize expected a finite non-negative integer, but got: {f}"));
+  }
   if f.fract() == 0.0 {
-    if f >= 0.0 {
+    if f >= 0.0 && f <= usize::MAX as f64 {
       Ok(f as usize)
     } else {
-      Err(format!("usize expected a positive number, but got: {f}"))
+      Err(format!("usize expected a non-negative integer in range, but got: {f}"))
     }
   } else {
     Err(format!("cannot extract usize from float: {f}"))
@@ -139,5 +149,16 @@ mod tests {
       call_nanoid(vec![some(Edn::Number(5.0)), some(Edn::str("a"))]).unwrap(),
       Edn::str("aaaaa")
     );
+  }
+
+  #[test]
+  fn random_exports_reject_non_finite_and_invalid_integer_bounds() {
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+      assert!(rand(vec![some(Edn::Number(bad)), none()]).is_err());
+      assert!(rand_int(vec![some(Edn::Number(0.0)), some(Edn::Number(bad))]).is_err());
+      assert!(call_nanoid(vec![some(Edn::Number(bad)), none()]).is_err());
+    }
+    assert!(call_nanoid(vec![some(Edn::Number(-1.0)), none()]).is_err());
+    assert!(call_nanoid(vec![some(Edn::Number(2.5)), none()]).is_err());
   }
 }
