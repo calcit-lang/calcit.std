@@ -50,12 +50,12 @@ bash build.sh
 
 原构建脚本使用 release/locked，并复制当前平台的库到 `dylibs`；macOS 为 `.dylib`，Linux 为 `.so`。
 
-全部 30 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
+全部 28 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
 使用 blocking protocol v1，因此回调始终在 Calcit host 线程执行，不会让 Rust
 closure 或 EDN 容器跨越 dylib 边界。timer、process output 和 Ctrl+C subscription
 使用 async protocol v1，并返回 opaque、可取消的 task capability。
 
-All 30 synchronous native methods use C-safe buffer protocol v1.
+All 28 synchronous native methods use C-safe buffer protocol v1.
 `read-file-by-line!` uses blocking protocol v1, so its callback stays on the
 Calcit host thread without passing Rust closures or EDN containers across the
 dylib boundary. Timers, process output, and Ctrl+C subscriptions use async
@@ -147,12 +147,17 @@ calcit.std.fs/rename! from to
 calcit.std.fs/read-file-by-line! a $ fn (line) (println line)
 ```
 
-同步读取首选 `read-file/read-dir/walk-dir`，不是因为可能失败就加 `!`。
-它们仍经由相同 native C-safe ABI，返回 `String/List<String>`，失败抛错，
-不是 core `FsPath` 的 Result 接口。旧 `read-file!/read-dir!/walk-dir!` 标记
-弃用并保留为实现引用，迁移窗口与真实消费者门禁完成前不删除。
-`read-file-by-line!` 逐行执行调用方 callback，是单独的 blocking 协议；本批不改名
-或改变它的取消、错误和内存行为。目录读取不承诺顺序。
+基础文本读写与直接目录枚举推荐使用 Calcit core 的跨后端 `FsPath`（返回显式 `Result`）：
+
+```cirru
+.read-text $ fs:path |README.md
+
+.read-dir $ fs:path |docs
+```
+
+`calcit.std.fs/read-file`、`write-file!` 和 `read-dir` 已转发至 Calcit core `FsPath`（`.read-text`、`.write-text!`、`.read-dir`），保留 `String` / `Unit` / `List<String>` 返回值与失败抛错的兼容契约；旧 `read-file!`、`read-dir!`、`walk-dir!` 标记弃用并保留为实现引用，迁移窗口与真实消费者门禁完成前不删除。
+`calcit.std.fs/walk-dir` 继续通过 native 实现仅返回文件路径（不含目录），而 core `(.walk-dir (fs:path dir))` 返回包含目录项的 `Result<List<FsPath>, String>`。
+`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 与逐行回调的 `read-file-by-line!` 继续保留在 `calcit.std.fs`。目录读取不承诺顺序。
 
 现有 CLI 可查询具体模块入口并执行附带语义测试：
 
@@ -175,17 +180,20 @@ def process-task $ calcit.std.process/stream! ([] |sh |-c "|printf 'ready\\n'; e
 process-task.cancel-with! :shutdown
 ```
 
-JSON parsing and serialization now use the Calcit core APIs directly:
+JSON 解析与序列化统一使用 Calcit core API：已知闭合类型首选 `try-parse-json-as` / `format-json-as`，开放文档使用 `json:parse` / `json:stringify` / `json:pretty`：
 
 ```cirru
-json-stringify $ {} $ :answer 42
+format-json-as ([] 1 2 3) (List Number)
+
+try-parse-json-as |[1,2,3] (List Number)
 
 json:parse "|{\"a\": [1, 2], \"b\": 3}"
 ```
 
-The former `calcit.std.json` wrappers were removed because their open Dynamic
-parse result cannot satisfy a zero-debt library contract. Use the reviewed core
-boundary and decode external data into a closed type before business logic.
+旧 `calcit.std.json` 入口及其 Rust JSON FFI 实现（`src/json.rs`、`serde`/`serde_json`）均已移除。与旧版 `calcit.std.json` 的行为差异：
+
+- 旧 `parse-json` 会将冒号开头的 JSON 字符串（如 `":ok"`）自动解码为 Tag；core `try-parse-json-as` 按目标类型（如 `Tag` / `Map Tag T`）显式解码，`json:parse` 统一返回 `Result<JsonValue, String>`。
+- 旧 `stringify-json` 的 `colon?` 参数不再提供；core `format-json-as` 按闭合类型统一序列化 Tag 与对象键。
 
 Date values are represented as `%{} Date0 {:date <timestamp-ms>}`:
 
