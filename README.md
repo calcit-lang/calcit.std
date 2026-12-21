@@ -50,12 +50,12 @@ bash build.sh
 
 原构建脚本使用 release/locked，并复制当前平台的库到 `dylibs`；macOS 为 `.dylib`，Linux 为 `.so`。
 
-全部 28 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
+全部 29 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
 使用 blocking protocol v1，因此回调始终在 Calcit host 线程执行，不会让 Rust
 closure 或 EDN 容器跨越 dylib 边界。timer、process output 和 Ctrl+C subscription
 使用 async protocol v1，并返回 opaque、可取消的 task capability。
 
-All 28 synchronous native methods use C-safe buffer protocol v1.
+All 29 synchronous native methods use C-safe buffer protocol v1.
 `read-file-by-line!` uses blocking protocol v1, so its callback stays on the
 Calcit host thread without passing Rust closures or EDN containers across the
 dylib boundary. Timers, process output, and Ctrl+C subscriptions use async
@@ -157,7 +157,7 @@ calcit.std.fs/read-file-by-line! a $ fn (line) (println line)
 
 `calcit.std.fs/read-file`、`write-file!` 和 `read-dir` 已转发至 Calcit core `FsPath`（`.read-text`、`.write-text!`、`.read-dir`），保留 `String` / `Unit` / `List<String>` 返回值与失败抛错的兼容契约；旧 `read-file!`、`read-dir!`、`walk-dir!` 标记弃用并保留为实现引用，迁移窗口与真实消费者门禁完成前不删除。
 `calcit.std.fs/walk-dir` 继续通过 native 实现仅返回文件路径（不含目录），而 core `(.walk-dir (fs:path dir))` 返回包含目录项的 `Result<List<FsPath>, String>`。
-`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 与逐行回调的 `read-file-by-line!` 继续保留在 `calcit.std.fs`。目录读取不承诺顺序。
+`append-file!`（每次调用在写入内容末尾自动追加 `\n`，目标文件不存在时自动创建）、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 与逐行回调的 `read-file-by-line!` 继续保留在 `calcit.std.fs`。目录读取不承诺顺序。
 
 现有 CLI 可查询具体模块入口并执行附带语义测试：
 
@@ -168,7 +168,11 @@ calcit calcit.cirru test --tag filesystem --require-match
 
 部署前固定匹配的已发布 CLI，不把本地 unreleased 编译产物当正式兼容证据。
 
-同步的 `execute!` 返回两个字符串，顺序为 stdout、stderr。没有输出的一项为空字符串，子进程以非零状态退出时仍返回这两项。接收原生返回值时会校验长度和元素类型。
+同步子进程执行推荐使用结构化 `execute-result!`，返回 `Result<ProcessResult, String>`：子进程正常或非零退出均返回 `Result :ok (ProcessResult :exit-code ... :success? ... :stdout ... :stderr ...)`（进程被信号终止而无退出码时 `:exit-code` 为 `-1`），命令为空、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 输出均返回 `Result :err <message>`。旧 `execute!` 保留兼容契约，返回 `[stdout stderr]` 字符串列表并在启动失败或非 UTF-8 输出时抛错。流式 `stream!` 取消时立即向子进程发送 `Child::kill`，并在输出管道关闭后回收子进程、发送完成事件。
+
+```cirru
+calcit.std.process/execute-result! ([] |echo |hello) None
+```
 
 ```cirru.no-check
 calcit.std.process/execute! ([] |ls |-la) (Option :none)
@@ -214,7 +218,7 @@ calcit.std.date/from-ymd 2021 11 11
 
 ; %{} Date0 $ :date 1636560000000
 
-calcit.std.date/from-ywd 2021 45 6
+calcit.std.date/from-ywd 2021 45 6 (; "weekday 0..6, 0=Sunday")
 
 ; %{} Date0 $ :date 1636732800000
 
@@ -256,6 +260,8 @@ def interval-task $ calcit.std.time/set-interval! 1000 $ fn () (println |repeate
 
 interval-task.cancel-with! :shutdown
 ```
+
+`calcit.std.hash/md5` 仅提供 32 位小写十六进制的非加密传统校验和，不得用于密码存储、身份认证或安全签名：
 
 ```cirru
 calcit.std.hash/md5 |content

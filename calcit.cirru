@@ -578,8 +578,7 @@
           :tests $ []
             %{} 'TestEntry (:name |roundtrip-and-errors)
               :code $ quote $ let
-                  doc1 $ .unwrap $ parse-cirru-edn-doc
-                    format-cirru-edn $ :: :user/sign-up $ [] |alice |pw
+                  doc1 $ .unwrap $ parse-cirru-edn-doc "|:: :user/sign-up $ [] |alice |pw"
                   top1 $ .unwrap $ as-tuple doc1 (:root doc1)
                 assert= (Result :ok |user/sign-up)
                   as-tag doc1 $ &list:nth top1 0
@@ -611,6 +610,7 @@
                   assert= (Result :ok |) (as-string doc2 empty-idx)
                 assert "|unclosed paren returns Err" $ .err? $ parse-cirru-edn-doc "|:: :user/sign-up ([] |a"
                 assert "|empty doc returns Err" $ .err? $ parse-cirru-edn-doc "|   \n; comment only\n"
+              :tags $ #{} :unit
             %{} 'TestEntry (:name |parses-ws-edn-and-indented-storage)
               :code $ quote $ do
                 let
@@ -867,7 +867,7 @@
           :examples $ [] $ quote (from-ymd 2024 1 15)
           :schema $ quote $ Fn Number Number Number (-> Date0) (:features :js-ffi)
         'from-ywd $ %{} 'CodeEntry
-          :doc "|Create Date object from year, week, day. Args: year, week (1-53), day (1-7, 1=Monday). Example: (from-ywd 2024 1 1)"
+          :doc "|Create Date object from ISO year, week, and weekday. Args: year, week (1-53), day (0-6, 0=Sunday, 1=Monday, ..., 6=Saturday). Example: (from-ywd 2024 1 1)"
           :code $ quote $ defn from-ywd (y w d)
             match
               &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |from_ywd y w d
@@ -879,6 +879,16 @@
               _ $ raise |unreachable!
           :examples $ [] $ quote (from-ywd 2024 1 1)
           :schema $ quote $ Fn Number Number Number (-> Date0) (:features :js-ffi)
+          :tests $ []
+            %{} 'TestEntry (:name |constructs-iso-week-date)
+              :code $ quote $ let
+                  d1 $ calcit.std.date/from-ywd 2024 1 1
+                  d0 $ calcit.std.date/from-ymd 2024 1 1
+                assert= (calcit.std.date/get-timestamp d0) (calcit.std.date/get-timestamp d1)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|weekday in 0..=6") (:name |rejects-out-of-range-weekday)
+              :code $ quote $ calcit.std.date/from-ywd 2024 1 7
+              :tags $ #{} :unit
         'get-time! $ %{} 'CodeEntry
           :doc "|Get current system time as a Date object. Example: (get-time!)"
           :code $ quote $ defn get-time! ()
@@ -910,7 +920,7 @@
     'calcit.std.fs $ %{} 'FileEntry
       :defs $ {}
         'append-file! $ %{} 'CodeEntry
-          :doc "|Append content to end of file. Args: file path, content string. Example: (append-file! \"log.txt\" \"New log entry\")"
+          :doc "|Append content followed by a trailing newline (\\n) to end of file, creating the file if it does not exist. Args: file path, content string. Example: (append-file! \"log.txt\" \"New log entry\")"
           :code $ quote $ defn append-file! (name content)
             decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |append_file name content
           :examples $ []
@@ -998,17 +1008,21 @@
                 assert= true $ items.includes? |tests/fixtures/read-contracts/hello.txt
                 assert= true $ items.includes? |tests/fixtures/read-contracts/nested
               :tags $ #{} :filesystem :unit
-            %{} 'TestEntry (:name |missing-path-throws)
+            %{} 'TestEntry (:expect-trap |fs-path:read-dir) (:name |missing-path-throws)
+              :code $ quote $ calcit.std.fs/read-dir |tests/fixtures/read-contracts/missing.txt
+              :tags $ #{} :filesystem :fspath-core :unit
+            %{} 'TestEntry (:name |current-dir-matches-core-fspath)
               :code $ quote $ let
-                  failed $ ref false
-                try (calcit.std.fs/read-dir |tests/fixtures/read-contracts/missing.txt)
-                  fn (message)
-                    fn-type $ Fn String $ -> (List String)
-                    assert= true $ message.includes? |fs-path:read-dir
-                    reset! failed true
-                    []
-                assert= true @failed
-              :tags $ #{} :filesystem :unit
+                  wrapper-items $ calcit.std.fs/read-dir |.
+                  core-res $ .read-dir $ fs:path |.
+                match core-res
+                  (:ok entries)
+                    let
+                        core-items $ map entries $ fn (entry) (.to-string entry)
+                      assert= true $ > (.len wrapper-items) 0
+                      assert= core-items wrapper-items
+                  (:err message) (raise message)
+              :tags $ #{} :filesystem :fspath-core :unit
         'read-dir! $ %{} 'CodeEntry
           :doc "|已弃用的兼容入口，请改用 Calcit core (.read-dir (fs:path path))（或 calcit.std.fs/read-dir）；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
           :code $ quote $ def read-dir! calcit.std.fs/read-dir
@@ -1037,17 +1051,9 @@
             %{} 'TestEntry (:name |reads-utf8-text)
               :code $ quote $ assert= "|Calcit 😀 native read\n" (calcit.std.fs/read-file |tests/fixtures/read-contracts/hello.txt)
               :tags $ #{} :filesystem :unit
-            %{} 'TestEntry (:name |missing-path-throws)
-              :code $ quote $ let
-                  failed $ ref false
-                try (calcit.std.fs/read-file |tests/fixtures/read-contracts/missing.txt)
-                  fn (message)
-                    fn-type $ Fn String $ -> String
-                    assert= true $ message.includes? |fs-path:read-text
-                    reset! failed true
-                    , |ignored
-                assert= true @failed
-              :tags $ #{} :filesystem :unit
+            %{} 'TestEntry (:expect-trap |fs-path:read-text) (:name |missing-path-throws)
+              :code $ quote $ calcit.std.fs/read-file |tests/fixtures/read-contracts/missing.txt
+              :tags $ #{} :filesystem :fspath-core :unit
             %{} 'TestEntry (:name |matches-core-fspath)
               :code $ quote $ let
                   path |tests/fixtures/read-contracts/hello.txt
@@ -1057,6 +1063,21 @@
                     assert= expected $ calcit.std.fs/read-file path
                   (:err message) (raise message)
               :tags $ #{} :filesystem :unit
+            %{} 'TestEntry (:name |roundtrip-matches-core-fspath)
+              :code $ quote $ let
+                  entries $ calcit.std.fs/read-dir |.
+                  candidates $ filter entries $ fn (item)
+                    or (.ends-with? item |.cirru) (.ends-with? item |.mjs)
+                match (first candidates)
+                  (:some target)
+                    match
+                      .read-text $ fs:path target
+                      (:ok expected)
+                        assert= expected $ calcit.std.fs/read-file target
+                      (:err message) (raise message)
+                  (:none)
+                    raise "|expected at least one .cirru or .mjs file in current directory"
+              :tags $ #{} :filesystem :fspath-core :unit
         'read-file! $ %{} 'CodeEntry
           :doc "|已弃用的兼容入口，请改用 Calcit core (.read-text (fs:path path))（或 calcit.std.fs/read-file）；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
           :code $ quote $ def read-file! calcit.std.fs/read-file
@@ -1119,16 +1140,8 @@
                 assert= true $ items.includes? |tests/fixtures/read-contracts/hello.txt
                 assert= true $ items.includes? |tests/fixtures/read-contracts/nested/second.txt
               :tags $ #{} :filesystem :unit
-            %{} 'TestEntry (:name |missing-path-throws)
-              :code $ quote $ let
-                  failed $ ref false
-                try (calcit.std.fs/walk-dir |tests/fixtures/read-contracts/missing.txt)
-                  fn (message)
-                    fn-type $ Fn String $ -> (List String)
-                    assert= true $ message.includes? |walk_dir_calcit_ffi_v1
-                    reset! failed true
-                    []
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap |walk_dir_calcit_ffi_v1) (:name |missing-path-throws)
+              :code $ quote $ calcit.std.fs/walk-dir |tests/fixtures/read-contracts/missing.txt
               :tags $ #{} :filesystem :unit
         'walk-dir! $ %{} 'CodeEntry
           :doc "|已弃用的兼容入口，请改用 walk-dir（仅文件）或 Calcit core (.walk-dir (fs:path path))（含目录且返回 Result）；遍历失败仍抛错。"
@@ -1162,17 +1175,18 @@
                 assert= true $ identical? &unit $ calcit.std.fs/write-file! path |written
                 assert= |written $ calcit.std.fs/read-file path
               :tags $ #{} :filesystem :unit
-            %{} 'TestEntry (:name |missing-parent-throws)
+            %{} 'TestEntry (:expect-trap |fs-path:write-text) (:name |missing-parent-throws)
+              :code $ quote $ calcit.std.fs/write-file! |target/std-proofs-missing-parent/nested/file.txt |written
+              :tags $ #{} :filesystem :fspath-core :unit
+            %{} 'TestEntry (:name |roundtrip-matches-core-fspath)
               :code $ quote $ let
-                  failed $ ref false
-                try
-                  calcit.std.fs/write-file! |target/std-proofs-missing-parent/nested/file.txt |written
-                  fn (message)
-                    fn-type $ Fn String $ -> Unit
-                    assert= true $ message.includes? |fs-path:write-text
-                    reset! failed true
-                    , &unit
-                assert= true @failed
+                  path |target/std-proofs/write-file-core.txt
+                  payload "|written via FsPath wrapper"
+                calcit.std.fs/create-dir-all! |target/std-proofs
+                assert= true $ identical? &unit $ calcit.std.fs/write-file! path payload
+                assert= (Result :ok payload)
+                  .read-text $ fs:path path
+                assert= payload $ calcit.std.fs/read-file path
               :tags $ #{} :filesystem :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.fs
@@ -1182,7 +1196,7 @@
     'calcit.std.hash $ %{} 'FileEntry
       :defs $ {} $ 'md5
         %{} 'CodeEntry
-          :doc "|Calculate MD5 hash of a string. Returns 32-character hexadecimal string. Example: (md5 \"hello\")"
+          :doc "|Calculate legacy non-cryptographic MD5 checksum of a UTF-8 string as a 32-character lowercase hexadecimal string. Do not use for passwords, authentication, or security signatures. Example: (md5 \"hello\")"
           :code $ quote $ defn md5 (s)
             decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |md5 s
           :examples $ [] $ quote (md5 |hello)
@@ -1418,6 +1432,11 @@
           :code $ quote $ defenum ProcessOutput (:stdout String) (:stderr String)
           :examples $ []
           :schema $ quote EnumDef
+        'ProcessResult $ %{} 'CodeEntry
+          :doc "|Structured synchronous process execution result with exit-code (Number; -1 when terminated by signal without an exit code), success? (Bool), stdout (String), and stderr (String)."
+          :code $ quote $ defstruct ProcessResult (:exit-code Number) (:stderr String) (:stdout String) (:success? Bool)
+          :examples $ []
+          :schema $ quote StructDef
         'execute! $ %{} 'CodeEntry
           :doc "||Execute a command from a List<String>. The optional working directory defaults to ./; pass (Option :some path) to override it. Returns [stdout stderr]."
           :code $ quote $ defn execute! (command dir)
@@ -1438,6 +1457,50 @@
             %{} 'TestEntry (:name |preserves-output-streams-on-nonzero-exit)
               :code $ quote $ assert= ([] |out |err)
                 calcit.std.process/execute! ([] |sh |-c "|printf out; printf err >&2; exit 7") None
+              :tags $ #{} :unit
+        'execute-result! $ %{} 'CodeEntry
+          :doc "|Execute a command from a List<String> with optional working directory (defaults to ./). Returns Result<ProcessResult, String>: non-zero exit status returns Result :ok with :success? false and :exit-code; empty command, spawn failure, or non-UTF-8 output returns Result :err."
+          :code $ quote $ defn execute-result! (command dir)
+            match
+              &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |execute_command_result (.unwrap-or dir |./) command
+              (:ok raw)
+                match (try-decode-map-as raw ProcessResult)
+                  (:ok result) (Result :ok result)
+                  (:err message)
+                    raise $ str "|FFI result decode failed: " message
+              (:err raw)
+                Result :err $ decode-string raw
+              _ $ raise "|FFI result decode failed: unexpected execute_command_result variant"
+          :examples $ [] $ quote
+            calcit.std.process/execute-result! ([] |echo |hi) None
+          :schema $ quote $ Fn (List String) (Option String)
+            -> $ Result ProcessResult String
+            :features :js-ffi
+          :tests $ []
+            %{} 'TestEntry (:name |zero-exit-structured-result)
+              :code $ quote $ assert=
+                Result :ok $ calcit.std.process/ProcessResult :exit-code 0 :success? true :stdout "|hi\n" :stderr |
+                calcit.std.process/execute-result! ([] |echo |hi) None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |nonzero-exit-preserves-code-and-streams)
+              :code $ quote $ assert=
+                Result :ok $ calcit.std.process/ProcessResult :exit-code 7 :success? false :stdout |out :stderr |err
+                calcit.std.process/execute-result! ([] |sh |-c "|printf out; printf err >&2; exit 7") None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |custom-cwd-and-operational-errors)
+              :code $ quote $ let
+                  cwd-res $ calcit.std.process/execute-result! ([] |sh |-c "|test -f native-capabilities.md") (Some |docs)
+                  empty-res $ calcit.std.process/execute-result! ([]) None
+                  missing-res $ calcit.std.process/execute-result! ([] |/nonexistent-calcit-std-bin-xyz) None
+                assert=
+                  Result :ok $ calcit.std.process/ProcessResult :exit-code 0 :success? true :stdout | :stderr |
+                  , cwd-res
+                assert= true $ match empty-res
+                  (:err _) true
+                  (:ok _) false
+                assert= true $ match missing-res
+                  (:err _) true
+                  (:ok _) false
               :tags $ #{} :unit
         'on-ctrl-c $ %{} 'CodeEntry
           :doc "|兼容入口，请改用 on-ctrl-c!；保留同一函数引用、callback 和取消语义。发布版消费者迁移完成前不删除。"
@@ -1492,7 +1555,7 @@
         :code $ quote $ ns calcit.std.process
           :require
             calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-string-list
+            calcit.std.util :refer $ get-dylib-path decode-string decode-string-list
     'calcit.std.pure $ %{} 'FileEntry
       :defs $ {}
         'Md5RoundState $ %{} 'CodeEntry (:doc "|Four 32-bit MD5 digest state words")
@@ -2182,16 +2245,8 @@
             %{} 'TestEntry (:name |accepts-bool)
               :code $ quote $ assert= true (decode-bool true)
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-string)
-              :code $ quote $ let
-                  failed $ ref false
-                try (decode-bool |true)
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    assert= true $ message.includes? "|FFI result decode failed"
-                    reset! failed true
-                    , false
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
+              :code $ quote $ decode-bool |true
               :tags $ #{} :unit
         'decode-number $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro decode-number (raw)
@@ -2206,16 +2261,8 @@
             %{} 'TestEntry (:name |accepts-number)
               :code $ quote $ assert= 3 (decode-number 3)
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-string)
-              :code $ quote $ let
-                  failed $ ref false
-                try (decode-number |3)
-                  fn (message)
-                    fn-type $ Fn String $ -> Number
-                    assert= true $ message.includes? "|FFI result decode failed"
-                    reset! failed true
-                    , 0
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
+              :code $ quote $ decode-number |3
               :tags $ #{} :unit
         'decode-string $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro decode-string (raw)
@@ -2230,16 +2277,8 @@
             %{} 'TestEntry (:name |accepts-string)
               :code $ quote $ assert= |abc (decode-string |abc)
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-number)
-              :code $ quote $ let
-                  failed $ ref false
-                try (decode-string 1)
-                  fn (message)
-                    fn-type $ Fn String $ -> String
-                    assert= true $ message.includes? "|FFI result decode failed"
-                    reset! failed true
-                    , |
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-number)
+              :code $ quote $ decode-string 1
               :tags $ #{} :unit
         'decode-string-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro decode-string-list (raw)
@@ -2256,17 +2295,8 @@
               :code $ quote $ assert= ([] |a |b)
                 decode-string-list $ [] |a |b
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-mixed-list)
-              :code $ quote $ let
-                  failed $ ref false
-                try
-                  decode-string-list $ [] |a 1
-                  fn (message)
-                    fn-type $ Fn String $ -> (List String)
-                    assert= true $ message.includes? "|FFI result decode failed"
-                    reset! failed true
-                    []
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-mixed-list)
+              :code $ quote $ decode-string-list ([] |a 1)
               :tags $ #{} :unit
         'decode-tag-number-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro decode-tag-number-map (raw)
@@ -2284,23 +2314,17 @@
                 {} (:a 1) (:b 2)
                 decode-tag-number-map $ {} (:a 1) (:b 2)
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-string-value)
-              :code $ quote $ let
-                  failed $ ref false
-                try
-                  decode-tag-number-map $ {} $ :a |one
-                  fn (message)
-                    fn-type $ Fn String $ -> (Map Tag Number)
-                    assert= true $ message.includes? "|FFI result decode failed"
-                    reset! failed true
-                    {}
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string-value)
+              :code $ quote $ decode-tag-number-map
+                {} $ :a |one
               :tags $ #{} :unit
         'decode-unit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro decode-unit (raw)
-            quasiquote $ let
-                unit-raw% ~raw
-              if (nil? unit-raw%) &unit $ raise $ str "|FFI result decode failed: expected nil for Unit, got " unit-raw%
+            quasiquote $ match
+              try-decode-map-as ~raw $ Option Unit
+              (:ok _) &unit
+              (:err message)
+                raise $ str "|FFI result decode failed: " message
           :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr Unit
@@ -2313,16 +2337,8 @@
                     , &unit
                 check
               :tags $ #{} :unit
-            %{} 'TestEntry (:name |rejects-string)
-              :code $ quote $ let
-                  failed $ ref false
-                try (decode-unit |done)
-                  fn (message)
-                    fn-type $ Fn String $ -> Unit
-                    assert= true $ message.includes? "|FFI result decode failed"
-                    reset! failed true
-                    , &unit
-                assert= true @failed
+            %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
+              :code $ quote $ decode-unit |done
               :tags $ #{} :unit
         'get-dylib-ext $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro get-dylib-ext ()

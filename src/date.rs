@@ -165,39 +165,61 @@ pub fn extract_time(args: Vec<Edn>) -> Result<Edn, String> {
   }
 }
 
+fn parse_exact_i32(value: f64, label: &str) -> Result<i32, String> {
+  if !value.is_finite() || value.fract() != 0.0 || value < f64::from(i32::MIN) || value > f64::from(i32::MAX) {
+    return Err(format!("{label} expected an exact 32-bit integer, got: {value}"));
+  }
+  Ok(value as i32)
+}
+
+fn parse_exact_u32(value: f64, label: &str) -> Result<u32, String> {
+  if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > f64::from(u32::MAX) {
+    return Err(format!("{label} expected a non-negative integer, got: {value}"));
+  }
+  Ok(value as u32)
+}
+
+fn encode_local_result<Tz: TimeZone>(result: LocalResult<DateTime<Tz>>) -> Edn {
+  match result {
+    LocalResult::None => Edn::enum_value("none", vec![]),
+    LocalResult::Single(d) => Edn::enum_value("single", vec![Edn::Number(d.timestamp_millis() as f64)]),
+    LocalResult::Ambiguous(d, d2) => Edn::enum_value(
+      "ambiguous",
+      vec![Edn::Number(d.timestamp_millis() as f64), Edn::Number(d2.timestamp_millis() as f64)],
+    ),
+  }
+}
+
 /// create date from year/month/day
 pub fn from_ymd(args: Vec<Edn>) -> Result<Edn, String> {
   if args.len() == 3 {
     match (&args[0], &args[1], &args[2]) {
       (Edn::Number(y), Edn::Number(m), Edn::Number(d)) => {
-        // from local time
-        match Local.from_local_datetime(
-          &NaiveDate::from_ymd_opt(*y as i32, *m as u32, *d as u32)
-            .ok_or("from_ymd got none")?
-            .and_hms_opt(0, 0, 0)
-            .ok_or("from_ymd got none")?,
-        ) {
-          LocalResult::None => Ok(Edn::enum_value("none", vec![])),
-          LocalResult::Single(d) => Ok(Edn::enum_value("single", vec![Edn::Number(d.timestamp_millis() as f64)])),
-          LocalResult::Ambiguous(d, d2) => Ok(Edn::enum_value(
-            "ambiguous",
-            vec![Edn::Number(d.timestamp_millis() as f64), Edn::Number(d2.timestamp_millis() as f64)],
-          )),
-        }
+        let year = parse_exact_i32(*y, "from-ymd year")?;
+        let month = parse_exact_u32(*m, "from-ymd month")?;
+        let day = parse_exact_u32(*d, "from-ymd day")?;
+        let naive = NaiveDate::from_ymd_opt(year, month, day)
+          .ok_or_else(|| format!("from-ymd got out-of-range calendar date: {year}-{month}-{day}"))?
+          .and_hms_opt(0, 0, 0)
+          .ok_or("from_ymd got none")?;
+        Ok(encode_local_result(Local.from_local_datetime(&naive)))
       }
-      (a, b, c) => Err(format!("from-ymd expected 2 args, got: {a} {b} {c}")),
+      (a, b, c) => Err(format!("from-ymd expected 3 numbers, got: {a} {b} {c}")),
     }
   } else {
     Err(format!("from-ymd expected 3 args, got: {args:?}"))
   }
 }
 
-/// create date from year/week/day
+/// create date from year/week/day (weekday: 0=Sunday .. 6=Saturday)
 pub fn from_ywd(args: Vec<Edn>) -> Result<Edn, String> {
   if args.len() == 3 {
     match (&args[0], &args[1], &args[2]) {
       (Edn::Number(y), Edn::Number(w), Edn::Number(d)) => {
-        let weekday = match *d as u8 {
+        let year = parse_exact_i32(*y, "from-ywd year")?;
+        let week = parse_exact_u32(*w, "from-ywd week")?;
+        let weekday_digit = parse_exact_u32(*d, "from-ywd weekday")?;
+        let weekday = match weekday_digit {
           0 => Weekday::Sun,
           1 => Weekday::Mon,
           2 => Weekday::Tue,
@@ -206,22 +228,20 @@ pub fn from_ywd(args: Vec<Edn>) -> Result<Edn, String> {
           5 => Weekday::Fri,
           6 => Weekday::Sat,
           _ => {
-            return Ok(Edn::enum_value("err", vec![Edn::str(format!("invalid digit for weekday: {d}"))]));
+            return Err(format!(
+              "from-ywd expected integer weekday in 0..=6 (0=Sunday), got: {weekday_digit}"
+            ));
           }
         };
-        match NaiveDate::from_isoywd_opt(*y as i32, *w as u32, weekday) {
-          Some(time) => match Local.from_local_datetime(&time.and_hms_opt(0, 0, 0).ok_or("hms got none")?) {
-            LocalResult::None => Ok(Edn::enum_value("none", vec![])),
-            LocalResult::Single(d) => Ok(Edn::enum_value("single", vec![Edn::Number(d.timestamp_millis() as f64)])),
-            LocalResult::Ambiguous(d, d2) => Ok(Edn::enum_value(
-              "single",
-              vec![Edn::Number(d.timestamp_millis() as f64), Edn::Number(d2.timestamp_millis() as f64)],
-            )),
-          },
-          None => Err(format!("from-ywd got invalid args: {y} {w} {weekday}")),
+        match NaiveDate::from_isoywd_opt(year, week, weekday) {
+          Some(time) => {
+            let naive = time.and_hms_opt(0, 0, 0).ok_or("hms got none")?;
+            Ok(encode_local_result(Local.from_local_datetime(&naive)))
+          }
+          None => Err(format!("from-ywd got invalid args: {year} {week} {weekday}")),
         }
       }
-      (a, b, c) => Err(format!("from-ywd expected 3 args, got: {a} {b} {c}")),
+      (a, b, c) => Err(format!("from-ywd expected 3 numbers, got: {a} {b} {c}")),
     }
   } else {
     Err(format!("from-ywd expected 3 args, got: {args:?}"))
@@ -269,5 +289,43 @@ pub fn add_duration(args: Vec<Edn>) -> Result<Edn, String> {
     }
   } else {
     Err(format!("add-duration expected 3 args, got: {args:?}"))
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn local_result_encodes_ambiguous_variant_distinct_from_single() {
+    let tz = FixedOffset::east_opt(0).expect("utc");
+    let t1 = tz.timestamp_millis_opt(1_000).single().expect("t1");
+    let t2 = tz.timestamp_millis_opt(2_000).single().expect("t2");
+
+    assert_eq!(
+      encode_local_result(LocalResult::Ambiguous(t1, t2)),
+      Edn::enum_value("ambiguous", vec![Edn::Number(1_000.0), Edn::Number(2_000.0)])
+    );
+    assert_eq!(
+      encode_local_result(LocalResult::Single(t1)),
+      Edn::enum_value("single", vec![Edn::Number(1_000.0)])
+    );
+    assert_eq!(
+      encode_local_result::<FixedOffset>(LocalResult::None),
+      Edn::enum_value("none", vec![])
+    );
+  }
+
+  #[test]
+  fn from_ywd_validates_weekday_bounds_and_integer_inputs() {
+    assert!(from_ywd(vec![Edn::Number(2024.0), Edn::Number(1.0), Edn::Number(1.0)]).is_ok());
+    for invalid_day in [7.0, -1.0, 1.5, f64::NAN, f64::INFINITY] {
+      assert!(
+        from_ywd(vec![Edn::Number(2024.0), Edn::Number(1.0), Edn::Number(invalid_day)]).is_err(),
+        "expected invalid weekday {invalid_day} to fail"
+      );
+    }
+    assert!(from_ymd(vec![Edn::Number(2024.0), Edn::Number(2.0), Edn::Number(30.0)]).is_err());
+    assert!(from_ymd(vec![Edn::Number(2024.0), Edn::Number(1.5), Edn::Number(1.0)]).is_err());
   }
 }

@@ -1,4 +1,4 @@
-use cirru_edn::{Edn, EdnListView};
+use cirru_edn::{Edn, EdnListView, EdnMapView};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -14,25 +14,36 @@ use crate::ffi::{
   publish_complete, publish_emit_until, publish_failure,
 };
 
-fn parse_command(args: &[Edn], method: &str) -> Result<(String, String, Vec<String>), String> {
+struct RawCommandOutput {
+  exit_code: i32,
+  success: bool,
+  stdout: String,
+  stderr: String,
+}
+
+fn parse_command_args(args: &[Edn], method: &str) -> Result<(String, Vec<String>), String> {
   let [Edn::Str(dir), Edn::List(EdnListView(parts))] = args else {
     return Err(format!("{method} expected working directory and command list: {args:?}"));
   };
-  let mut command = parts.iter();
-  let Some(Edn::Str(program)) = command.next() else {
-    return Err(format!("{method} expected a non-empty string command: {args:?}"));
-  };
-  let extra_args = command
+  let command_parts = parts
+    .iter()
     .map(|part| match part {
       Edn::Str(value) => Ok(value.to_string()),
       _ => Err(format!("{method} expected string arguments: {args:?}")),
     })
     .collect::<Result<Vec<_>, _>>()?;
-  Ok((dir.to_string(), program.to_string(), extra_args))
+  Ok((dir.to_string(), command_parts))
 }
 
-pub fn execute_command(args: Vec<Edn>) -> Result<Edn, String> {
-  let (dir, program, extra_args) = parse_command(&args, "execute-command")?;
+fn parse_command(args: &[Edn], method: &str) -> Result<(String, String, Vec<String>), String> {
+  let (dir, parts) = parse_command_args(args, method)?;
+  let Some((program, extra_args)) = parts.split_first() else {
+    return Err(format!("{method} expected a non-empty string command: {args:?}"));
+  };
+  Ok((dir, program.clone(), extra_args.to_vec()))
+}
+
+fn run_utf8_command(dir: &str, program: &str, extra_args: &[String]) -> Result<RawCommandOutput, String> {
   let output = Command::new(program)
     .current_dir(dir)
     .args(extra_args)
@@ -40,7 +51,43 @@ pub fn execute_command(args: Vec<Edn>) -> Result<Edn, String> {
     .map_err(|error| format!("failed to execute command: {error}"))?;
   let stdout = String::from_utf8(output.stdout).map_err(|error| format!("command stdout is not UTF-8: {error}"))?;
   let stderr = String::from_utf8(output.stderr).map_err(|error| format!("command stderr is not UTF-8: {error}"))?;
-  Ok(Edn::List(EdnListView(vec![Edn::Str(stdout.into()), Edn::Str(stderr.into())])))
+  Ok(RawCommandOutput {
+    exit_code: output.status.code().unwrap_or(-1),
+    success: output.status.success(),
+    stdout,
+    stderr,
+  })
+}
+
+pub fn execute_command(args: Vec<Edn>) -> Result<Edn, String> {
+  let (dir, program, extra_args) = parse_command(&args, "execute-command")?;
+  let output = run_utf8_command(&dir, &program, &extra_args)?;
+  Ok(Edn::List(EdnListView(vec![
+    Edn::Str(output.stdout.into()),
+    Edn::Str(output.stderr.into()),
+  ])))
+}
+
+pub fn execute_command_result(args: Vec<Edn>) -> Result<Edn, String> {
+  let (dir, parts) = parse_command_args(&args, "execute-command-result")?;
+  let Some((program, extra_args)) = parts.split_first() else {
+    return Ok(Edn::enum_value(
+      "err",
+      vec![Edn::str("execute-result! expected a non-empty command list")],
+    ));
+  };
+  match run_utf8_command(&dir, program, extra_args) {
+    Ok(output) => {
+      #[allow(clippy::mutable_key_type)]
+      let mut data: HashMap<Edn, Edn> = HashMap::with_capacity(4);
+      data.insert(Edn::tag("exit-code"), Edn::Number(f64::from(output.exit_code)));
+      data.insert(Edn::tag("stderr"), Edn::Str(output.stderr.into()));
+      data.insert(Edn::tag("stdout"), Edn::Str(output.stdout.into()));
+      data.insert(Edn::tag("success?"), Edn::Bool(output.success));
+      Ok(Edn::enum_value("ok", vec![Edn::Map(EdnMapView(data))]))
+    }
+    Err(message) => Ok(Edn::enum_value("err", vec![Edn::Str(message.into())])),
+  }
 }
 
 enum PipeEvent {
@@ -597,5 +644,53 @@ mod tests {
     assert_eq!(unsafe { cancel(context, task.handle, ptr::null(), 0) }, FFI_STATUS_OK);
     wait_for_event_count(FFI_EVENT_COMPLETE, 1);
     BLOCK_EMIT.store(false, Ordering::Release);
+  }
+
+  #[test]
+  fn execute_command_result_captures_exit_status_and_operational_errors() {
+    let cwd = std::env::current_dir().expect("cwd").to_string_lossy().into_owned();
+
+    let ok_value = execute_command_result(vec![
+      Edn::str(cwd.clone()),
+      Edn::List(EdnListView(vec![
+        Edn::str("sh"),
+        Edn::str("-c"),
+        Edn::str("printf 'out'; printf 'err' >&2; exit 7"),
+      ])),
+    ])
+    .expect("structured result");
+    let Edn::Enum(ok_enum) = ok_value else {
+      panic!("expected Result enum");
+    };
+    assert_eq!(ok_enum.variant.as_ref(), "ok");
+    assert_eq!(ok_enum.extra.len(), 1);
+    let Edn::Map(EdnMapView(record)) = &ok_enum.extra[0] else {
+      panic!("expected ProcessResult map payload");
+    };
+    assert_eq!(record.get(&Edn::tag("exit-code")), Some(&Edn::Number(7.0)));
+    assert_eq!(record.get(&Edn::tag("success?")), Some(&Edn::Bool(false)));
+    assert_eq!(record.get(&Edn::tag("stdout")), Some(&Edn::str("out")));
+    assert_eq!(record.get(&Edn::tag("stderr")), Some(&Edn::str("err")));
+
+    let empty_cmd = execute_command_result(vec![Edn::str(cwd.clone()), Edn::List(EdnListView(vec![]))]).expect("empty cmd");
+    assert!(matches!(&empty_cmd, Edn::Enum(view) if view.variant.as_ref() == "err"));
+
+    let missing_bin = execute_command_result(vec![
+      Edn::str(cwd.clone()),
+      Edn::List(EdnListView(vec![Edn::str("/nonexistent-calcit-std-binary-xyz")])),
+    ])
+    .expect("missing bin");
+    assert!(matches!(&missing_bin, Edn::Enum(view) if view.variant.as_ref() == "err"));
+
+    let non_utf8 = execute_command_result(vec![
+      Edn::str(cwd),
+      Edn::List(EdnListView(vec![Edn::str("sh"), Edn::str("-c"), Edn::str("printf '\\377'")])),
+    ])
+    .expect("non-utf8 output");
+    let Edn::Enum(non_utf8_enum) = non_utf8 else {
+      panic!("expected Result enum");
+    };
+    assert_eq!(non_utf8_enum.variant.as_ref(), "err");
+    assert!(format!("{}", non_utf8_enum.extra[0]).contains("not UTF-8"));
   }
 }

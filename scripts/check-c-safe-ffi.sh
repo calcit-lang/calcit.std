@@ -50,6 +50,7 @@ expected=(
   path_dirname_calcit_ffi_v1
   path_basename_calcit_ffi_v1
   execute_command_calcit_ffi_v1
+  execute_command_result_calcit_ffi_v1
   rand_calcit_ffi_v1
   rand_int_calcit_ffi_v1
   call_nanoid_calcit_ffi_v1

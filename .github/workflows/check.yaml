@@ -40,10 +40,10 @@ jobs:
           caps --strict --ci
           calcit calcit.cirru edit format
           if ! git diff --exit-code --quiet -- calcit.cirru; then
-            echo '::error file=calcit.cirru::Snapshot is not canonical. With Calcit 0.71.1, run calcit calcit.cirru edit format and inspect definitions through calcit query def.'
+            echo '::error file=calcit.cirru::Snapshot is not canonical. With Calcit 0.74.3, run calcit calcit.cirru edit format and inspect definitions through calcit query def.'
             exit 1
           fi
-          calcit calcit.cirru --check-only --all-defs --deny-migration-warnings
+          calcit calcit.cirru --check-only --all-defs --include-tests --deny-migration-warnings
           calcit calcit.cirru fix --workflow strict --verify --format json | jq -e 'if .data.workflow.status? == "passed" and .diagnostics? == [] then true else ., false end'
           calcit calcit.cirru analyze weak-types --only coverage --summary-only --format json
           calcit calcit.cirru analyze weak-types --only schema-dynamic,code-dynamic --intent unresolved --summary-only --format json
@@ -67,6 +67,7 @@ jobs:
           calcit calcit.cirru docs check-md README.md --dep ./ --failures-only
           calcit calcit.cirru docs check-md docs/native-capabilities.md --dep ./ --failures-only
           calcit calcit.cirru analyze check-examples --ns calcit.std.fs --def read-file-by-line!
+          calcit calcit.cirru analyze check-examples --ns calcit.std.process --def 'execute-result!'
           calcit calcit.cirru analyze check-examples --ns calcit.std.process --def stream!
           calcit calcit.cirru analyze check-examples --ns calcit.std.process --def 'on-ctrl-c!'
           calcit calcit.cirru analyze check-examples --ns calcit.std.time --def 'set-timeout!'
@@ -75,10 +76,16 @@ jobs:
       - run: bash scripts/check-c-safe-ffi.sh
 
       - name: Validate definition-attached filesystem contracts
-        run: calcit calcit.cirru test --tag filesystem --require-match
+        run: |
+          calcit calcit.cirru test --tag filesystem --require-match
+          calcit calcit.cirru test --tag fspath-core --backend native,js --require-match
+          calcit calcit.cirru test --ns calcit.std.pure --backend native,js,wasm --require-match
+          calcit calcit.cirru test --ns calcit.std.cirru-edn --backend native,js,wasm --require-match
 
       - name: Validate synchronous process output
-        run: calcit calcit.cirru test calcit.std.process/execute! --require-match
+        run: |
+          calcit calcit.cirru test calcit.std.process/execute! --require-match
+          calcit calcit.cirru test 'calcit.std.process/execute-result!' --require-match
 
       - name: Validate lifecycle alias identity
         run: calcit calcit.cirru test --tag lifecycle --require-match
