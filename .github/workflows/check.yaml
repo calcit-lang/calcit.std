@@ -25,11 +25,11 @@ jobs:
           toolchain: stable
           components: clippy
 
-      - uses: calcit-lang/setup-calcit@v1.5.2
+      - uses: calcit-lang/setup-calcit@v1.5.3
         with:
           tools: calcit,caps
           deps-file: deps.cirru
-          caps-version: "0.1.2"
+          caps-version: "0.2.0"
 
       - name: Install the production FFI generator
         run: cargo install calcit-bindgen --version 0.1.13 --locked
@@ -37,10 +37,10 @@ jobs:
       - name: Validate Calcit snapshot and type baseline
         run: |
           set -euo pipefail
-          caps --strict --ci
+          caps --strict --ci --locked
           calcit calcit.cirru edit format
           if ! git diff --exit-code --quiet -- calcit.cirru; then
-            echo '::error file=calcit.cirru::Snapshot is not canonical. With Calcit 0.74.4, run calcit calcit.cirru edit format and inspect definitions through calcit query def.'
+            echo '::error file=calcit.cirru::Snapshot is not canonical. With Calcit 0.76.0, run calcit calcit.cirru edit format and inspect definitions through calcit query def.'
             exit 1
           fi
           calcit calcit.cirru --check-only --all-defs --include-tests --deny-migration-warnings

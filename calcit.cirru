@@ -3,61 +3,49 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |calcit.std
   :entries $ {}
-    :default $ {} (:description |) (:init-fn 'calcit.std.test/main!) (:mode :native) (:reload-fn 'calcit.std.test/reload!) (:target :native)
-      :feature-policy $ {}
+    :default $ {} (:init-fn 'calcit.std.test/main!) (:mode :native) (:reload-fn 'calcit.std.test/reload!) (:target :native)
       :modules $ []
-      :type-slots $ {}
-    :stream-process $ {} (:description |) (:init-fn 'calcit.std.test.process/main!) (:mode :native) (:reload-fn 'calcit.std.test.process/main!) (:target :native)
-      :feature-policy $ {}
+    :stream-process $ {} (:init-fn 'calcit.std.test.process/main!) (:mode :native) (:reload-fn 'calcit.std.test.process/main!) (:target :native)
       :modules $ []
-      :type-slots $ {}
   :files $ {}
     'calcit.std.cirru-edn $ %{} 'FileEntry
       :defs $ {}
         'AstNode $ %{} 'CodeEntry (:doc "|Indexed Cirru syntax node stored in flat arena")
           :code $ quote $ defenum AstNode (:leaf String)
             :list $ List Number
-          :examples $ []
           :schema $ quote EnumDef
         'CirruLineFrame $ %{} 'CodeEntry
           :doc "|Active line/paren frame while parsing Cirru indentation and $"
           :code $ quote $ defstruct CirruLineFrame (:depth Number) (:is-dollar Bool)
             :items $ List Number
-          :examples $ []
           :schema $ quote StructDef
         'CirruParseResult $ %{} 'CodeEntry
           :doc "|Parsed Cirru AST output storing root list indices and node arena"
           :code $ quote $ defstruct CirruParseResult
             :roots $ List Number
             :nodes $ List calcit.std.cirru-edn/AstNode
-          :examples $ []
           :schema $ quote StructDef
         'CirruParseState $ %{} 'CodeEntry (:doc "|Internal parser state for Cirru syntax arena")
           :code $ quote $ defstruct CirruParseState
             :nodes $ List calcit.std.cirru-edn/AstNode
             :stack $ List calcit.std.cirru-edn/CirruLineFrame
             :roots $ List Number
-          :examples $ []
           :schema $ quote StructDef
         'CirruTok $ %{} 'CodeEntry (:doc "|Lexical token on a single Cirru line")
           :code $ quote $ defenum CirruTok (:open) (:close) (:dollar) (:atom String)
-          :examples $ []
           :schema $ quote EnumDef
         'EdnBuildState $ %{} 'CodeEntry
           :doc "|Arena accumulator while lowering Cirru AST into EdnNode"
           :code $ quote $ defstruct EdnBuildState
             :nodes $ List calcit.std.cirru-edn/EdnNode
-          :examples $ []
           :schema $ quote StructDef
         'EdnDoc $ %{} 'CodeEntry (:doc "|Arena-backed parsed Cirru EDN document")
           :code $ quote $ defstruct EdnDoc (:root Number)
             :nodes $ List calcit.std.cirru-edn/EdnNode
-          :examples $ []
           :schema $ quote StructDef
         'EdnMapPair $ %{} 'CodeEntry
           :doc "|Key and value EdnNode indices inside an EdnDoc map"
           :code $ quote $ defstruct EdnMapPair (:key Number) (:val Number)
-          :examples $ []
           :schema $ quote StructDef
         'EdnNode $ %{} 'CodeEntry
           :doc "|Non-recursive indexed Cirru EDN node referencing child arena indices"
@@ -66,16 +54,13 @@
             :map $ List Number
             :tuple $ List Number
             :set $ List Number
-          :examples $ []
           :schema $ quote EnumDef
         'EdnStep $ %{} 'CodeEntry
           :doc "|Result step carrying built EdnNode index and updated EdnBuildState"
           :code $ quote $ defstruct EdnStep (:idx Number) (:st calcit.std.cirru-edn/EdnBuildState)
-          :examples $ []
           :schema $ quote StructDef
         'ScanTextStep $ %{} 'CodeEntry (:doc "|Scanned token text and next character cursor")
           :code $ quote $ defstruct ScanTextStep (:text String) (:next Number)
-          :examples $ []
           :schema $ quote StructDef
         'add-cirru-node $ %{} 'CodeEntry
           :doc "|Append a AstNode and attach its index to parent frame or roots"
@@ -94,7 +79,6 @@
                     next-top $ assoc top :items $ append (:items top) idx
                   -> st (assoc :nodes next-nodes)
                     assoc :stack $ append rest-stack next-top
-          :examples $ []
           :schema $ quote $ Fn CirruParseState AstNode (-> CirruParseState)
         'add-edn-node $ %{} 'CodeEntry
           :doc "|Append an EdnNode to build state returning EdnStep"
@@ -103,7 +87,6 @@
                 idx $ &list:count $ :nodes st
                 next-st $ assoc st :nodes $ append (:nodes st) node
               EdnStep :idx idx :st next-st
-          :examples $ []
           :schema $ quote $ Fn EdnBuildState EdnNode (-> EdnStep)
         'apply-line-toks $ %{} 'CodeEntry
           :doc "|Feed tokens for one physical line into CirruParseState"
@@ -135,7 +118,6 @@
                         (:ok next-st)
                           recur next-st toks (&+ idx 1) total depth $ &- paren-level 1
                         (:err msg) (Result :err msg)
-          :examples $ []
           :schema $ quote $ Fn CirruParseState (List CirruTok) Number Number Number Number
             -> $ Result CirruParseState String
         'as-bool $ %{} 'CodeEntry (:doc "|Read Bool from EdnNode at idx")
@@ -144,7 +126,6 @@
               &list:nth (:nodes doc) idx
               (:bool v) (Result :ok v)
               _ $ Result :err "|Expected Bool in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result Bool String
         'as-number $ %{} 'CodeEntry (:doc "|Read Number from EdnNode at idx")
@@ -153,7 +134,6 @@
               &list:nth (:nodes doc) idx
               (:number v) (Result :ok v)
               _ $ Result :err "|Expected Number in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result Number String
         'as-opt-string $ %{} 'CodeEntry
@@ -165,7 +145,6 @@
               (:string s)
                 Result :ok $ Some s
               _ $ Result :err "|Expected String or nil in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result (Option String) String
         'as-string $ %{} 'CodeEntry (:doc "|Read String from EdnNode at idx")
@@ -174,7 +153,6 @@
               &list:nth (:nodes doc) idx
               (:string s) (Result :ok s)
               _ $ Result :err "|Expected String in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result String String
         'as-tag $ %{} 'CodeEntry
@@ -184,7 +162,6 @@
               &list:nth (:nodes doc) idx
               (:tag t) (Result :ok t)
               _ $ Result :err "|Expected Tag in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result String String
         'as-tuple $ %{} 'CodeEntry (:doc "|Read Tuple child indices from EdnNode at idx")
@@ -193,7 +170,6 @@
               &list:nth (:nodes doc) idx
               (:tuple xs) (Result :ok xs)
               _ $ Result :err "|Expected :: Tuple in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result (List Number) String
         'as-vec $ %{} 'CodeEntry (:doc "|Read Vector child indices from EdnNode at idx")
@@ -202,13 +178,11 @@
               &list:nth (:nodes doc) idx
               (:vec xs) (Result :ok xs)
               _ $ Result :err "|Expected [] Vector in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result (List Number) String
         'cat $ %{} 'CodeEntry (:doc "|Concatenate a list of strings")
           :code $ quote $ defn cat (xs)
             foldl xs | $ fn (acc item) (&str:concat acc item)
-          :examples $ []
           :schema $ quote $ Fn (List String) (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |basic)
             :code $ quote $ assert=
@@ -226,7 +200,6 @@
                   &>= (:depth top) target
                   recur (pop-top-frame st) target
                   , st
-          :examples $ []
           :schema $ quote $ Fn CirruParseState Number (-> CirruParseState)
         'count-leading-spaces $ %{} 'CodeEntry (:doc "|Count leading ASCII space characters in a line")
           :code $ quote $ defn count-leading-spaces (line idx n)
@@ -236,7 +209,6 @@
                 , "| "
               recur line (&+ idx 1) n
               , idx
-          :examples $ []
           :schema $ quote $ Fn String Number Number (-> Number)
         'eval-cirru-items $ %{} 'CodeEntry
           :doc "|Evaluate AstNode children into vec or set EdnNode"
@@ -253,7 +225,6 @@
                     append acc $ :idx res
                     :st res
                     , depth kind
-          :examples $ []
           :schema $ quote $ Fn (List AstNode) (List Number) Number Number (List Number) EdnBuildState Number String
             -> $ Result EdnStep String
         'eval-cirru-list $ %{} 'CodeEntry (:doc "|Evaluate a AstNode :list items into EdnNode")
@@ -285,7 +256,6 @@
                       (&= op |::)
                         eval-cirru-tuple cirru-nodes items st $ &+ depth 1
                       true $ Result :err $ &str:concat "|Unsupported Cirru EDN operator: " op
-          :examples $ []
           :schema $ quote $ Fn (List AstNode) (List Number) EdnBuildState Number
             -> $ Result EdnStep String
         'eval-cirru-map $ %{} 'CodeEntry (:doc "|Evaluate {} pair list entries into EdnNode :map")
@@ -313,7 +283,6 @@
                                     append acc $ :idx k-res
                                     :idx v-res
                                 recur cirru-nodes items (&+ idx 1) total next-acc (:st v-res) depth
-          :examples $ []
           :schema $ quote $ Fn (List AstNode) (List Number) Number Number (List Number) EdnBuildState Number
             -> $ Result EdnStep String
         'eval-cirru-node $ %{} 'CodeEntry
@@ -341,7 +310,6 @@
                         (:err _)
                           Result :err $ &str:concat "|Invalid Cirru EDN atom: " s
                 (:list items) (eval-cirru-list cirru-nodes items st depth)
-          :examples $ []
           :schema $ quote $ Fn (List AstNode) Number EdnBuildState Number
             -> $ Result EdnStep String
         'eval-cirru-tuple $ %{} 'CodeEntry (:doc "|Evaluate :: tag payload... into EdnNode :tuple")
@@ -368,12 +336,10 @@
                               Result :ok $ add-edn-node next-st $ EdnNode :tuple indices
                             _ $ Result :err "|:: tuple first element must be a tag"
                       _ $ Result :err "|Internal error evaluating :: tuple"
-          :examples $ []
           :schema $ quote $ Fn (List AstNode) (List Number) EdnBuildState Number
             -> $ Result EdnStep String
         'fmt-bool $ %{} 'CodeEntry (:doc "|Format Bool literal as Cirru EDN token")
           :code $ quote $ defn fmt-bool (b) (if b |true |false)
-          :examples $ []
           :schema $ quote $ Fn Bool (-> String)
         'fmt-map-entries $ %{} 'CodeEntry
           :doc "|Format rendered key/val entry strings into a single-line Cirru EDN map literal"
@@ -381,7 +347,6 @@
             if
               &= (&list:count entries) 0
               , |{} $ &str:concat "|{} " $ join-spaces entries
-          :examples $ []
           :schema $ quote $ Fn (List String) (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |basic)
             :code $ quote $ do
@@ -396,7 +361,6 @@
             let
                 wrapped $ format-cirru-edn n true
               &str:slice wrapped 4 $ &- (&str:count wrapped) 1
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
         'fmt-opt-str $ %{} 'CodeEntry
           :doc "|Format Option String as nil or Cirru EDN string token"
@@ -404,14 +368,12 @@
             match o
               (:none) |nil
               (:some s) (fmt-str s)
-          :examples $ []
           :schema $ quote $ Fn (Option String) (-> String)
         'fmt-str $ %{} 'CodeEntry (:doc "|Format String as exact native Cirru EDN token")
           :code $ quote $ defn fmt-str (s)
             let
                 wrapped $ format-cirru-edn s true
               &str:slice wrapped 4 $ &- (&str:count wrapped) 1
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |formats-plain-and-escaped-leaves)
             :code $ quote $ do
@@ -428,14 +390,12 @@
             :tags $ #{} :unit
         'fmt-tag $ %{} 'CodeEntry (:doc "|Format Tag name string as :tag token")
           :code $ quote $ defn fmt-tag (t) (&str:concat |: t)
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
         'join-spaces $ %{} 'CodeEntry
           :doc "|Join a list of non-empty strings with single spaces"
           :code $ quote $ defn join-spaces (xs)
             foldl xs | $ fn (acc item)
               if (&= acc |) item $ &str:concat (&str:concat acc "| ") item
-          :examples $ []
           :schema $ quote $ Fn (List String) (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |basic)
             :code $ quote $ do
@@ -453,7 +413,6 @@
               (:map flat)
                 map-get-tag-loop doc flat 0 (&list:count flat) key-tag
               _ None
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number String
             -> $ Option Number
         'map-get-tag-loop $ %{} 'CodeEntry
@@ -470,7 +429,6 @@
                     if (&= k key-tag) (Some v-idx)
                       recur doc flat (&+ idx 2) total key-tag
                   _ $ recur doc flat (&+ idx 2) total key-tag
-          :examples $ []
           :schema $ quote $ Fn EdnDoc (List Number) Number Number String
             -> $ Option Number
         'map-pairs $ %{} 'CodeEntry (:doc "|Extract list of EdnMapPair from EdnNode :map")
@@ -480,7 +438,6 @@
               (:map flat)
                 Result :ok $ map-pairs-loop flat 0 (&list:count flat) ([])
               _ $ Result :err "|Expected {} Map in Cirru EDN"
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number
             -> $ Result (List EdnMapPair) String
         'map-pairs-loop $ %{} 'CodeEntry (:doc "|Build EdnMapPair list from flat map list")
@@ -489,13 +446,11 @@
               &>= (&+ idx 1) total
               , acc $ recur flat (&+ idx 2) total $ append acc
                 EdnMapPair :key (&list:nth flat idx) :val $ &list:nth flat $ &+ idx 1
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number (List EdnMapPair)
             -> $ List EdnMapPair
         'node-at $ %{} 'CodeEntry (:doc "|Fetch EdnNode at index")
           :code $ quote $ defn node-at (doc idx)
             &list:nth (:nodes doc) idx
-          :examples $ []
           :schema $ quote $ Fn EdnDoc Number (-> EdnNode)
         'parse-cirru-ast $ %{} 'CodeEntry (:doc "|Parse Cirru source text into CirruParseResult")
           :code $ quote $ defn parse-cirru-ast (text)
@@ -503,7 +458,6 @@
                 lines $ split-cr-lines text 0 0 (&str:count text) ([])
                 init-st $ CirruParseState :nodes ([]) :stack ([]) :roots $ []
               parse-cirru-ast-lines lines 0 (&list:count lines) init-st
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result CirruParseResult String
         'parse-cirru-ast-lines $ %{} 'CodeEntry (:doc "|Fold physical lines into CirruParseState")
@@ -550,7 +504,6 @@
                                   (:err msg) (Result :err msg)
                                   (:ok next-st)
                                     recur lines (&+ idx 1) total next-st
-          :examples $ []
           :schema $ quote $ Fn (List String) Number Number CirruParseState
             -> $ Result CirruParseResult String
         'parse-cirru-edn-doc $ %{} 'CodeEntry
@@ -572,7 +525,6 @@
                         (:err msg) (Result :err msg)
                         (:ok res)
                           Result :ok $ EdnDoc :root (:idx res) :nodes $ :nodes (:st res)
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result EdnDoc String
           :tests $ []
@@ -662,7 +614,6 @@
                     let
                         next-st $ pop-top-frame st
                       if (:is-dollar top) (recur next-st depth) (Result :ok next-st)
-          :examples $ []
           :schema $ quote $ Fn CirruParseState Number
             -> $ Result CirruParseState String
         'pop-top-frame $ %{} 'CodeEntry
@@ -687,7 +638,6 @@
                     next-parent $ assoc parent :items $ append (:items parent) list-idx
                   -> st (assoc :nodes next-nodes)
                     assoc :stack $ append prefix next-parent
-          :examples $ []
           :schema $ quote $ Fn CirruParseState (-> CirruParseState)
         'scan-atom $ %{} 'CodeEntry
           :doc "|Scan an unquoted Cirru atom token until space or paren"
@@ -701,7 +651,6 @@
                     or (&= ch "|(") (&= ch "|)")
                   ScanTextStep :text (&str:slice line start idx) :next idx
                   recur line start (&+ idx 1) n
-          :examples $ []
           :schema $ quote $ Fn String Number Number Number (-> ScanTextStep)
         'scan-quoted $ %{} 'CodeEntry
           :doc "|Scan a double-quoted Cirru token handling escape sequences"
@@ -732,7 +681,6 @@
                             recur line next-idx n $ &str:concat acc "|"
                           true $ Result :err $ &str:concat "|Unsupported escape in Cirru EDN: \\" esc
                   true $ recur line (&+ idx 1) n $ &str:concat acc ch
-          :examples $ []
           :schema $ quote $ Fn String Number Number String
             -> $ Result ScanTextStep String
         'split-cr-lines $ %{} 'CodeEntry (:doc "|Split text into lines stripping optional CR")
@@ -767,7 +715,6 @@
                       , raw
                   recur text (&+ idx 1) (&+ idx 1) n $ append acc clean
                 recur text start (&+ idx 1) n acc
-          :examples $ []
           :schema $ quote $ Fn String Number Number Number (List String)
             -> $ List String
         'tokenize-line $ %{} 'CodeEntry (:doc "|Tokenize a single physical Cirru line")
@@ -807,7 +754,6 @@
                       next-idx $ :next atom-res
                     if (&= atom-s |,) (recur line next-idx n acc)
                       recur line next-idx n $ append acc $ CirruTok :atom atom-s
-          :examples $ []
           :schema $ quote $ Fn String Number Number (List CirruTok)
             -> $ Result (List CirruTok) String
       :ns $ %{} 'NsEntry
@@ -818,7 +764,6 @@
         'Sha256State $ %{} 'CodeEntry
           :doc "|Eight 32-bit SHA-256 working/digest state words."
           :code $ quote $ defstruct Sha256State (:a Number) (:b Number) (:c Number) (:d Number) (:e Number) (:f Number) (:g Number) (:h Number)
-          :examples $ []
           :schema $ quote StructDef
           :tags $ #{} :internal
         'append-be32 $ %{} 'CodeEntry
@@ -831,14 +776,12 @@
                   bit-and (ushr32 w 16) 255
                 bit-and (ushr32 w 8) 255
               bit-and w 255
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number
             -> $ List Number
           :tags $ #{} :internal
         'concat-bytes $ %{} 'CodeEntry (:doc "|Concatenate two byte lists.")
           :code $ quote $ defn concat-bytes (a b)
             foldl b a $ fn (acc x) (append acc x)
-          :examples $ []
           :schema $ quote $ Fn (List Number) (List Number)
             -> $ List Number
           :tags $ #{} :internal
@@ -848,7 +791,6 @@
             let
                 mac $ hmac-sha256-bytes (string->utf8-bytes key) (string->utf8-bytes msg)
               bytes->hex mac 0 32 |
-          :examples $ []
           :schema $ quote $ Fn String String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |rfc4231-vectors)
             :code $ quote $ do
@@ -878,7 +820,6 @@
                 opad $ xor-bytes k64 92 0 64 $ []
                 inner $ sha256-bytes $ concat-bytes ipad msg-bytes
               sha256-bytes $ concat-bytes opad inner
-          :examples $ []
           :schema $ quote $ Fn (List Number) (List Number)
             -> $ List Number
         'num-at $ %{} 'CodeEntry
@@ -887,7 +828,6 @@
             match (.get xs idx)
               (:some v) v
               (:none) 0
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number (-> Number)
           :tags $ #{} :internal
         'pad-key-64 $ %{} 'CodeEntry
@@ -896,7 +836,6 @@
             if
               &>= (&list:count bs) 64
               , bs $ recur $ append bs 0
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ List Number
           :tags $ #{} :internal
@@ -904,7 +843,6 @@
           :code $ quote $ defn rotr32 (x n)
             bit-or (ushr32 x n)
               bit-shl x $ &- 32 n
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
           :tags $ #{} :internal
         'sha256 $ %{} 'CodeEntry
@@ -913,7 +851,6 @@
             let
                 digest $ sha256-bytes $ string->utf8-bytes s
               bytes->hex digest 0 32 |
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |fips180-4-vectors)
             :code $ quote $ do
@@ -945,14 +882,12 @@
                     :f final-st
                   :g final-st
                 :h final-st
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ List Number
         'sha256-k-list $ %{} 'CodeEntry
           :doc "|64 FIPS 180-4 SHA-256 round constants as signed 32-bit integers."
           :code $ quote $ defn sha256-k-list ()
             [] 1116352408 1899447441 -1245643825 -373957723 961987163 1508970993 -1841331548 -1424204075 -670586216 310598401 607225278 1426881987 1925078388 -2132889090 -1680079193 -1046744716 -459576895 -272742522 264347078 604807628 770255983 1249150122 1555081692 1996064986 -1740746414 -1473132947 -1341970488 -1084653625 -958395405 -710438585 113926993 338241895 666307205 773529912 1294757372 1396182291 1695183700 1986661051 -2117940946 -1838011259 -1564481375 -1474664885 -1035236496 -949202525 -778901479 -694614492 -200395387 275423344 430227734 506948616 659060556 883997877 958139571 1322822218 1537002063 1747873779 1955562222 2024104815 -2067236844 -1933114872 -1866530822 -1538233109 -1090935817 -965641998
-          :examples $ []
           :schema $ quote $ Fn
             -> $ List Number
           :tags $ #{} :internal
@@ -985,7 +920,6 @@
                     , b5
                   , b6
                 , b7
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ List Number
           :tags $ #{} :internal
@@ -1012,7 +946,6 @@
                               add32 (:g st) (:g comp)
                               , :h $ add32 (:h st) (:h comp)
               recur bs (&+ offset 64) total next-st ks
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number Sha256State (List Number) (-> Sha256State)
           :tags $ #{} :internal
         'sha256-round $ %{} 'CodeEntry
@@ -1042,7 +975,6 @@
                 temp2 $ add32 s0 maj
                 next-st $ Sha256State :a (add32 temp1 temp2) :b a :c b :d c :e (add32 d temp1) :f e :g f :h g
               recur (&+ i 1) next-st w ks
-          :examples $ []
           :schema $ quote $ Fn Number Sha256State (List Number) (List Number) (-> Sha256State)
           :tags $ #{} :internal
         'sha256-schedule-expand $ %{} 'CodeEntry
@@ -1059,7 +991,6 @@
                   bit-xor (rotr32 w2 19) (ushr32 w2 10)
                 wi $ add32 (add32 w16 s0) (add32 w7 s1)
               recur (&+ i 1) (append w wi)
-          :examples $ []
           :schema $ quote $ Fn Number (List Number)
             -> $ List Number
           :tags $ #{} :internal
@@ -1076,7 +1007,6 @@
                   bit-or (bit-shl b1 16)
                     bit-or (bit-shl b2 8) b3
               recur bs offset (&+ i 1) (append acc w)
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number (List Number)
             -> $ List Number
           :tags $ #{} :internal
@@ -1088,7 +1018,6 @@
                 &number:rem (&list:count bs) 64
                 , 56
               , bs $ recur $ append bs 0
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ List Number
           :tags $ #{} :internal
@@ -1097,18 +1026,16 @@
           :code $ quote $ defn xor-bytes (bs mask i n acc)
             if (&>= i n) acc $ recur bs mask (&+ i 1) n $ append acc
               bit-xor (num-at bs i) mask
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number Number (List Number)
             -> $ List Number
           :tags $ #{} :internal
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.crypto
-          :require $ calcit.std.pure :refer $ add32 ushr32 string->utf8-bytes bytes->hex
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.crypto $ :require
+          calcit.std.pure :refer $ add32 ushr32 string->utf8-bytes bytes->hex
     'calcit.std.date $ %{} 'FileEntry
       :defs $ {}
-        'Date0 $ %{} 'CodeEntry (:doc |)
+        'Date0 $ %{} 'CodeEntry
           :code $ quote $ defstruct Date0 (:date Number)
-          :examples $ []
           :schema $ quote StructDef
         'add-duration $ %{} 'CodeEntry
           :doc "|Add duration to Date object. Args: date object, numeric value, time unit (:days, :hours, :minutes, :seconds, etc). Example: (add-duration (get-time!) 7 :days)"
@@ -1203,11 +1130,10 @@
             Date0 :date $ decode-number $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |parse_time time format
           :examples $ [] $ quote (parse-time "|2024-01-01 12:00:00 +00:00" "|%Y-%m-%d %H:%M:%S %z")
           :schema $ quote $ Fn String String (-> Date0) (:features :js-ffi)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.date
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-number decode-string decode-tag-number-map
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.date $ :require
+          calcit.std.$meta :refer $ calcit-dirname
+          calcit.std.util :refer $ get-dylib-path decode-number decode-string decode-tag-number-map
     'calcit.std.encoding $ %{} 'FileEntry
       :defs $ {}
         'b64-char-val $ %{} 'CodeEntry (:doc "|Internal Base64/Base64URL sextet decoder.")
@@ -1230,7 +1156,6 @@
                 (and url? (&= c 95))
                   Some 63
                 true None
-          :examples $ []
           :schema $ quote $ Fn String Bool
             -> $ Option Number
           :tags $ #{} :internal
@@ -1301,7 +1226,6 @@
                                         recur s (&+ i 4) n url? $ append
                                           append (append acc byte0) byte1
                                           , byte2
-          :examples $ []
           :schema $ quote $ Fn String Number Number Bool (List Number)
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -1340,7 +1264,6 @@
                       if pad? |= |
                   recur (&+ i 3)
                     &str:concat out $ &str:concat s0 $ &str:concat s1 (&str:concat s2 s3)
-          :examples $ []
           :schema $ quote $ Fn (List Number) String Bool (-> String)
           :tags $ #{} :internal
         'base64-decode $ %{} 'CodeEntry
@@ -1349,7 +1272,6 @@
             match (base64-decode-bytes s)
               (:err e) (Result :err e)
               (:ok bs) (utf8-bytes->string bs)
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result String String
           :tests $ [] $ %{} 'TestEntry (:name |rfc4648-roundtrip)
@@ -1385,14 +1307,12 @@
                         &- n 1
                       true n
                   b64-decode-loop s 0 unpadded-len false $ []
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result (List Number) String
         'base64-encode $ %{} 'CodeEntry
           :doc "|Encode a UTF-8 String into standard RFC 4648 Base64."
           :code $ quote $ defn base64-encode (s)
             base64-encode-bytes $ string->utf8-bytes s
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |rfc4648-vectors)
             :code $ quote $ do
@@ -1409,7 +1329,6 @@
           :doc "|Encode raw bytes (0..255) into standard RFC 4648 Base64 with \"=\" padding."
           :code $ quote $ defn base64-encode-bytes (bs)
             b64-encode-core bs |ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/ true
-          :examples $ []
           :schema $ quote $ Fn (List Number) (-> String)
         'base64url-decode $ %{} 'CodeEntry
           :doc "|Decode RFC 4648 §5 Base64URL into a strict UTF-8 String."
@@ -1417,7 +1336,6 @@
             match (base64url-decode-bytes s)
               (:err e) (Result :err e)
               (:ok bs) (utf8-bytes->string bs)
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result String String
           :tests $ [] $ %{} 'TestEntry (:name |rfc4648-url-roundtrip)
@@ -1455,14 +1373,12 @@
                     &= (&number:rem unpadded-len 4) 1
                     Result :err "|base64url-decode: invalid length"
                     b64-decode-loop s 0 unpadded-len true $ []
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result (List Number) String
         'base64url-encode $ %{} 'CodeEntry
           :doc "|Encode a UTF-8 String into unpadded RFC 4648 §5 Base64URL."
           :code $ quote $ defn base64url-encode (s)
             base64url-encode-bytes $ string->utf8-bytes s
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |rfc4648-url-vectors)
             :code $ quote $ do
@@ -1475,7 +1391,6 @@
           :doc "|Encode raw bytes (0..255) into unpadded RFC 4648 §5 Base64URL."
           :code $ quote $ defn base64url-encode-bytes (bs)
             b64-encode-core bs |ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_ false
-          :examples $ []
           :schema $ quote $ Fn (List Number) (-> String)
         'byte-at $ %{} 'CodeEntry
           :doc "|Internal helper reading a byte from List<Number> with 0 fallback."
@@ -1483,7 +1398,6 @@
             match (.get bs idx)
               (:some v) v
               (:none) 0
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number (-> Number)
           :tags $ #{} :internal
         'hex-char->nibble $ %{} 'CodeEntry
@@ -1499,7 +1413,6 @@
                 (and (&>= c 65) (&<= c 70))
                   Some $ &- c 55
                 true None
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Option Number
           :tags $ #{} :internal
@@ -1509,7 +1422,6 @@
             match (hex-decode-bytes s)
               (:err e) (Result :err e)
               (:ok bs) (utf8-bytes->string bs)
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result String String
           :tests $ [] $ %{} 'TestEntry (:name |rfc4648-roundtrip)
@@ -1531,7 +1443,6 @@
                 not= (&number:rem n 2) 0
                 Result :err "|hex-decode: input length must be even"
                 hex-decode-loop s 0 n $ []
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result (List Number) String
         'hex-decode-loop $ %{} 'CodeEntry (:doc "|Internal hex decoding loop.")
@@ -1549,7 +1460,6 @@
                         Result :err $ &str:concat "|hex-decode: invalid hex character: " c1
                       (:some lo)
                         recur s (&+ i 2) n $ append acc $ &+ (&* hi 16) lo
-          :examples $ []
           :schema $ quote $ Fn String Number Number (List Number)
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -1557,7 +1467,6 @@
           :doc "|Encode a UTF-8 String into a lowercase hexadecimal string (RFC 4648 base16)."
           :code $ quote $ defn hex-encode (s)
             hex-encode-bytes $ string->utf8-bytes s
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |rfc4648-vectors)
             :code $ quote $ do
@@ -1572,13 +1481,11 @@
           :doc "|Encode a list of bytes (0..255) into a lowercase hexadecimal string (RFC 4648 base16)."
           :code $ quote $ defn hex-encode-bytes (bs)
             bytes->hex bs 0 (&list:count bs) |
-          :examples $ []
           :schema $ quote $ Fn (List Number) (-> String)
         'hex-nibble-upper $ %{} 'CodeEntry
           :doc "|Internal helper formatting a 4-bit nibble 0..15 as uppercase hex."
           :code $ quote $ defn hex-nibble-upper (n)
             &str:slice |0123456789ABCDEF n $ &+ n 1
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
           :tags $ #{} :internal
         'url-decode $ %{} 'CodeEntry
@@ -1588,7 +1495,6 @@
               url-decode-loop s 0 (&str:count s) ([])
               (:err e) (Result :err e)
               (:ok bs) (utf8-bytes->string bs)
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result String String
           :tests $ [] $ %{} 'TestEntry (:name |rfc3986-roundtrip)
@@ -1621,7 +1527,6 @@
                       ch-bytes $ string->utf8-bytes ch
                       next-acc $ foldl ch-bytes acc $ fn (cur b) (append cur b)
                     recur s (&+ i 1) n next-acc
-          :examples $ []
           :schema $ quote $ Fn String Number Number (List Number)
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -1641,7 +1546,6 @@
                         hex-nibble-upper $ bit-and (bit-shr b 4) 15
                         hex-nibble-upper $ bit-and b 15
                   recur (&+ i 1) (&str:concat out piece)
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |rfc3986-vectors)
             :code $ quote $ do
@@ -1661,7 +1565,6 @@
               &= b 46
               &= b 95
               &= b 126
-          :examples $ []
           :schema $ quote $ Fn Number (-> Bool)
           :tags $ #{} :internal
         'utf8-bytes->string $ %{} 'CodeEntry
@@ -1748,19 +1651,17 @@
                                   true $ recur (&+ i 4)
                                     &str:concat out $ char-from-code cp
                       true $ Result :err "|invalid UTF-8: illegal leading byte"
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ Result String String
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.encoding
-          :require $ calcit.std.pure :refer $ string->utf8-bytes bytes->hex hex-nibble
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.encoding $ :require
+          calcit.std.pure :refer $ string->utf8-bytes bytes->hex hex-nibble
     'calcit.std.fs $ %{} 'FileEntry
       :defs $ {}
         'append-file! $ %{} 'CodeEntry
           :doc "|Append content followed by a trailing newline (\\n) to end of file, creating the file if it does not exist. Args: file path, content string. Example: (append-file! \"log.txt\" \"New log entry\")"
           :code $ quote $ defn append-file! (name content)
             decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |append_file name content
-          :examples $ []
           :schema $ quote $ Fn String String (-> Unit) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |checked-unit-append)
             :code $ quote $ let
@@ -1774,7 +1675,6 @@
           :doc "|Check if file exists, write content if not exists or if the content differs. Args: file path, content string. Returns true when the file was written, false when the existing content was identical."
           :code $ quote $ defn check-write-file! (name content)
             decode-bool $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |check_write_file name content
-          :examples $ []
           :schema $ quote $ Fn String String (-> Bool) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |checked-bool-result)
             :code $ quote $ let
@@ -1789,7 +1689,6 @@
           :doc "|Create a directory at the given path. Fails if parent directory does not exist. Example: (create-dir! \"new-folder\")"
           :code $ quote $ defn create-dir! (name)
             decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |create_dir name
-          :examples $ []
           :schema $ quote $ Fn String (-> Unit) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |checked-unit-create-dir)
             :code $ quote $ let
@@ -1801,7 +1700,6 @@
           :doc "|Create a directory and all necessary parent directories. Example: (create-dir-all! \"path/to/nested/dir\")"
           :code $ quote $ defn create-dir-all! (name)
             decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |create_dir_all name
-          :examples $ []
           :schema $ quote $ Fn String (-> Unit) (:features :js-ffi)
         'glob! $ %{} 'CodeEntry
           :doc "|Find files matching the glob pattern. Returns a list of matching file paths. Example: (glob! \"src/*.rs\")"
@@ -1863,7 +1761,6 @@
         'read-dir! $ %{} 'CodeEntry
           :doc "|已弃用的兼容入口，请改用 Calcit core (.read-dir (fs:path path))（或 calcit.std.fs/read-dir）；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
           :code $ quote $ def read-dir! calcit.std.fs/read-dir
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
             :features :io
@@ -1918,7 +1815,6 @@
         'read-file! $ %{} 'CodeEntry
           :doc "|已弃用的兼容入口，请改用 Calcit core (.read-text (fs:path path))（或 calcit.std.fs/read-file）；读取失败仍抛错。只在发布版消费者迁移及相关门禁完成后退场，不作为新代码首选。"
           :code $ quote $ def read-file! calcit.std.fs/read-file
-          :examples $ []
           :schema $ quote $ Fn String (-> String) (:features :io)
           :tags $ #{} :deprecated
           :tests $ [] $ %{} 'TestEntry (:name |legacy-call-and-callback)
@@ -1949,7 +1845,6 @@
           :doc "|Rename or move a file/directory. Args: source path, destination path. Example: (rename! \"old.txt\" \"new.txt\")"
           :code $ quote $ defn rename! (from to)
             decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |rename_path from to
-          :examples $ []
           :schema $ quote $ Fn String String (-> Unit) (:features :js-ffi)
           :tests $ [] $ %{} 'TestEntry (:name |checked-unit-rename)
             :code $ quote $ let
@@ -1965,7 +1860,6 @@
           :doc "|通过 native 模块递归列出文件路径（仅文件、不含目录），返回 List<String>，失败抛错；若需跨后端 Result<List<FsPath>, String> 且包含目录项，请直接使用 Calcit core (.walk-dir (fs:path path))。"
           :code $ quote $ defn walk-dir (name)
             decode-string-list $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |walk_dir name
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
             :features :js-ffi
@@ -1983,7 +1877,6 @@
         'walk-dir! $ %{} 'CodeEntry
           :doc "|已弃用的兼容入口，请改用 walk-dir（仅文件）或 Calcit core (.walk-dir (fs:path path))（含目录且返回 Result）；遍历失败仍抛错。"
           :code $ quote $ def walk-dir! calcit.std.fs/walk-dir
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
             :features :js-ffi
@@ -2002,7 +1895,6 @@
               .write-text! (fs:path name) content
               (:ok _) &unit
               (:err message) (raise message)
-          :examples $ []
           :schema $ quote $ Fn String String (-> Unit) (:features :io)
           :tests $ []
             %{} 'TestEntry (:name |checked-unit-write)
@@ -2025,11 +1917,10 @@
                   .read-text $ fs:path path
                 assert= payload $ calcit.std.fs/read-file path
               :tags $ #{} :filesystem :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.fs
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-bool decode-string decode-string-list decode-unit
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.fs $ :require
+          calcit.std.$meta :refer $ calcit-dirname
+          calcit.std.util :refer $ get-dylib-path decode-bool decode-string decode-string-list decode-unit
     'calcit.std.hash $ %{} 'FileEntry
       :defs $ {} $ 'md5
         %{} 'CodeEntry
@@ -2042,11 +1933,10 @@
           :tests $ [] $ %{} 'TestEntry (:name |checked-empty-digest)
             :code $ quote $ assert= |d41d8cd98f00b204e9800998ecf8427e (calcit.std.hash/md5 |)
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.hash
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-string
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.hash $ :require
+          calcit.std.$meta :refer $ calcit-dirname
+          calcit.std.util :refer $ get-dylib-path decode-string
     'calcit.std.path $ %{} 'FileEntry
       :defs $ {}
         'find-ext-dot-index $ %{} 'CodeEntry
@@ -2072,7 +1962,6 @@
                             or (&= prev |/) (&= prev |\)
                             , None $ Some idx
                     true $ recur $ &- idx 1
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Option Number
           :tags $ #{} :internal
@@ -2122,7 +2011,6 @@
                   (&= (&str:slice p idx (&+ idx 1)) |/)
                     Some idx
                   true $ recur $ &- idx 1
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Option Number
           :tags $ #{} :internal
@@ -2188,7 +2076,6 @@
               (:some idx)
                 &str:slice p idx $ &str:count p
               (:none) |
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |extname-cases)
             :code $ quote $ do
@@ -2208,7 +2095,6 @@
         'path-is-abs? $ %{} 'CodeEntry
           :doc "|Return true when a POSIX path starts with '/'. Pure Static Core across Native, JS, and WASM."
           :code $ quote $ defn path-is-abs? (p) (p .starts-with? |/)
-          :examples $ []
           :schema $ quote $ Fn String (-> Bool)
           :tests $ [] $ %{} 'TestEntry (:name |is-abs-cases)
             :code $ quote $ do
@@ -2250,7 +2136,6 @@
                   abs? $ &str:concat |/ joined
                   (&= joined |) |.
                   true joined
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |normalize-cases)
             :code $ quote $ do
@@ -2276,7 +2161,6 @@
                 init $ []
               foldl parts init $ fn (acc seg)
                 if (&= seg |) acc $ append acc seg
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List String
           :tests $ [] $ %{} 'TestEntry (:name |split-cases)
@@ -2294,7 +2178,6 @@
             match (find-ext-dot-index p)
               (:some idx) (&str:slice p 0 idx)
               (:none) p
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |strip-ext-cases)
             :code $ quote $ do
@@ -2318,7 +2201,6 @@
                   base $ path-strip-ext p
                   normalized-ext $ if (ext .starts-with? |.) ext $ &str:concat |. ext
                 &str:concat base normalized-ext
-          :examples $ []
           :schema $ quote $ Fn String String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |with-ext-cases)
             :code $ quote $ do
@@ -2347,21 +2229,18 @@
                   (&= (&str:slice p idx (&+ idx 1)) |/)
                     recur $ &- idx 1
                   true $ &str:slice p 0 $ &+ idx 1
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
           :tags $ #{} :internal
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.path
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.path
     'calcit.std.process $ %{} 'FileEntry
       :defs $ {}
         'ProcessOutput $ %{} 'CodeEntry (:doc "|A streamed process output event.")
           :code $ quote $ defenum ProcessOutput (:stdout String) (:stderr String)
-          :examples $ []
           :schema $ quote EnumDef
         'ProcessResult $ %{} 'CodeEntry
           :doc "|Structured synchronous process execution result with exit-code (Number; -1 when terminated by signal without an exit code), success? (Bool), stdout (String), and stderr (String)."
           :code $ quote $ defstruct ProcessResult (:exit-code Number) (:stderr String) (:stdout String) (:success? Bool)
-          :examples $ []
           :schema $ quote StructDef
         'execute! $ %{} 'CodeEntry
           :doc "||Execute a command from a List<String>. The optional working directory defaults to ./; pass (Option :some path) to override it. Returns [stdout stderr]."
@@ -2477,16 +2356,14 @@
             Option String
             -> FfiTask
             :features :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.process
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-string decode-string-list
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.process $ :require
+          calcit.std.$meta :refer $ calcit-dirname
+          calcit.std.util :refer $ get-dylib-path decode-string decode-string-list
     'calcit.std.pure $ %{} 'FileEntry
       :defs $ {}
         'Md5RoundState $ %{} 'CodeEntry (:doc "|Four 32-bit MD5 digest state words")
           :code $ quote $ defstruct Md5RoundState (:a Number) (:b Number) (:c Number) (:d Number)
-          :examples $ []
           :schema $ quote StructDef
         'add32 $ %{} 'CodeEntry
           :doc "|32-bit modular addition keeping signed i32 range"
@@ -2495,7 +2372,6 @@
                 s $ &+ a b
               if (&>= s 2147483648) (&- s 4294967296)
                 if (&< s -2147483648) (&+ s 4294967296) s
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
         'approx-eq? $ %{} 'CodeEntry
           :doc "|Return true when numbers a and b differ by at most eps (|a - b| <= eps). Pure Static Core across Native, JS, and WASM."
@@ -2503,7 +2379,6 @@
             &<=
               abs $ &- a b
               , eps
-          :examples $ []
           :schema $ quote $ Fn Number Number Number (-> Bool)
           :tests $ [] $ %{} 'TestEntry (:name |approx-eq-cases)
             :code $ quote $ do
@@ -2522,7 +2397,6 @@
                 hi $ bit-and (bit-shr b 4) 15
                 lo $ bit-and b 15
               recur bs (&+ idx 1) total $ &str:concat acc $ &str:concat (hex-nibble hi) (hex-nibble lo)
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number String (-> String)
         'clamp $ %{} 'CodeEntry
           :doc "|Clamp number x into the inclusive range [lo, hi]."
@@ -2532,7 +2406,6 @@
                 , lo
               (&> x hi) hi
               true x
-          :examples $ []
           :schema $ quote $ Fn Number Number Number (-> Number)
           :tests $ [] $ %{} 'TestEntry (:name |clamp-bounds)
             :code $ quote $ do
@@ -2576,13 +2449,11 @@
         'hex-nibble $ %{} 'CodeEntry (:doc "|Lowercase hex character for 0..15")
           :code $ quote $ defn hex-nibble (n)
             &str:slice |0123456789abcdef n $ &+ n 1
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
         'in-range? $ %{} 'CodeEntry
           :doc "|Return true when number x lies within the inclusive range [lo, hi]."
           :code $ quote $ defn in-range? (x lo hi)
             and (&>= x lo) (&<= x hi)
-          :examples $ []
           :schema $ quote $ Fn Number Number Number (-> Bool)
           :tests $ [] $ %{} 'TestEntry (:name |inclusive-range-check)
             :code $ quote $ do
@@ -2596,7 +2467,6 @@
           :doc "|Linearly interpolate between a and b by factor t."
           :code $ quote $ defn lerp (a b t)
             &+ a $ &* (&- b a) t
-          :examples $ []
           :schema $ quote $ Fn Number Number Number (-> Number)
           :tests $ [] $ %{} 'TestEntry (:name |linear-interpolation)
             :code $ quote $ do
@@ -2647,12 +2517,10 @@
                   , :c
                     add32 (:c st) (:c res)
                     , :d $ add32 (:d st) (:d res)
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Md5RoundState (List Number) (List Number) (-> Md5RoundState)
         'md5-k-list $ %{} 'CodeEntry (:doc "|64 signed 32-bit RFC 1321 sine constants")
           :code $ quote $ defn md5-k-list ()
             [] -680876936 -389564586 606105819 -1044525330 -176418897 1200080426 -1473231341 -45705983 1770035416 -1958414417 -42063 -1990404162 1804603682 -40341101 -1502002290 1236535329 -165796510 -1069501632 643717713 -373897302 -701558691 38016083 -660478335 -405537848 568446438 -1019803690 -187363961 1163531501 -1444681467 -51403784 1735328473 -1926607734 -378558 -2022574463 1839030562 -35309556 -1530992060 1272893353 -155497632 -1094730640 681279174 -358537222 -722521979 76029189 -640364487 -421815835 530742520 -995338651 -198630844 1126891415 -1416354905 -57434055 1700485571 -1894986606 -1051523 -2054922799 1873313359 -30611744 -1560198380 1309151649 -145523070 -1120210379 718787259 -343485551
-          :examples $ []
           :schema $ quote $ Fn
             -> $ List Number
         'md5-pad-bytes $ %{} 'CodeEntry (:doc "|Apply RFC 1321 bit padding to UTF-8 input bytes")
@@ -2667,14 +2535,12 @@
                 b2 $ bit-and (ushr32 bit-lo 16) 255
                 b3 $ bit-and (ushr32 bit-lo 24) 255
               concat padded-zeros $ [] b0 b1 b2 b3 0 0 0 0
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ List Number
         'md5-process-blocks $ %{} 'CodeEntry
           :doc "|Fold 64-byte padded blocks through MD5 compression"
           :code $ quote $ defn md5-process-blocks (bytes offset total st ks ss)
             if (&>= offset total) st $ recur bytes (&+ offset 64) total (md5-compress-block bytes offset st ks ss) ks ss
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number Md5RoundState (List Number) (List Number) (-> Md5RoundState)
         'md5-round-step $ %{} 'CodeEntry (:doc "|Single MD5 compression round i=0..63")
           :code $ quote $ defn md5-round-step (words i st ks ss)
@@ -2713,12 +2579,10 @@
               recur words (&+ i 1)
                 Md5RoundState :a d :b next-b :c b :d c
                 , ks ss
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Md5RoundState (List Number) (List Number) (-> Md5RoundState)
         'md5-s-list $ %{} 'CodeEntry (:doc "|64 MD5 left-rotation amounts")
           :code $ quote $ defn md5-s-list ()
             [] 7 12 17 22 7 12 17 22 7 12 17 22 7 12 17 22 5 9 14 20 5 9 14 20 5 9 14 20 5 9 14 20 4 11 16 23 4 11 16 23 4 11 16 23 4 11 16 23 6 10 15 21 6 10 15 21 6 10 15 21 6 10 15 21
-          :examples $ []
           :schema $ quote $ Fn
             -> $ List Number
         'md5-word->le-hex $ %{} 'CodeEntry
@@ -2730,7 +2594,6 @@
                 bit-and (ushr32 w 16) 255
                 bit-and (ushr32 w 24) 255
               , 0 4 |
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
         'md5-words-from-block $ %{} 'CodeEntry
           :doc "|Decode 16 little-endian signed 32-bit words from 64-byte block"
@@ -2745,7 +2608,6 @@
                   bit-or b0 $ bit-shl b1 8
                   bit-or (bit-shl b2 16) (bit-shl b3 24)
               recur bytes offset (&+ idx 1) (append acc w)
-          :examples $ []
           :schema $ quote $ Fn (List Number) Number Number (List Number)
             -> $ List Number
         'md5-zero-pad $ %{} 'CodeEntry (:doc "|Append zero bytes until byte count mod 64 == 56")
@@ -2755,14 +2617,12 @@
                 bit-and (&list:count acc) 63
                 , 56
               , acc $ recur $ append acc 0
-          :examples $ []
           :schema $ quote $ Fn (List Number)
             -> $ List Number
         'rotl32 $ %{} 'CodeEntry (:doc "|32-bit unsigned left rotation on signed i32")
           :code $ quote $ defn rotl32 (x n)
             bit-or (bit-shl x n)
               ushr32 x $ &- 32 n
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
         'round-to $ %{} 'CodeEntry
           :doc "|Round number x to digits decimal places (positive for fractional places, 0 for nearest integer, negative for powers of 10). Pure Static Core across Native, JS, and WASM."
@@ -2781,7 +2641,6 @@
                     round $ &/ x scale
                     , scale
               true $ round x
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
           :tests $ [] $ %{} 'TestEntry (:name |round-to-cases)
             :code $ quote $ do
@@ -2801,7 +2660,6 @@
                 , -1
               (&> x 0) 1
               true 0
-          :examples $ []
           :schema $ quote $ Fn Number (-> Number)
           :tests $ [] $ %{} 'TestEntry (:name |sign-cases)
             :code $ quote $ do
@@ -2815,7 +2673,6 @@
         'string->utf8-bytes $ %{} 'CodeEntry (:doc "|Encode String into UTF-8 byte list 0..255")
           :code $ quote $ defn string->utf8-bytes (s)
             string->utf8-loop s 0 (&str:count s) ([])
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ List Number
         'string->utf8-loop $ %{} 'CodeEntry (:doc "|UTF-8 codepoint loop matching RFC 3629")
@@ -2844,7 +2701,6 @@
                       bit-or 128 $ bit-and (bit-shr cp 6) 63
                     bit-or 128 $ bit-and cp 63
               recur s (&+ idx 1) total next-acc
-          :examples $ []
           :schema $ quote $ Fn String Number Number (List Number)
             -> $ List Number
         'ushr32 $ %{} 'CodeEntry
@@ -2852,7 +2708,6 @@
           :code $ quote $ defn ushr32 (x n)
             if (&= n 0) x $ bit-and (bit-shr x n)
               bit-shr 2147483647 $ &- n 1
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
       :ns $ %{} 'NsEntry
         :doc "|Pure Static Core hashing and deterministic seed utilities usable across Native, JS, and WASM"
@@ -2866,7 +2721,6 @@
                 hi $ bit-and (bit-shr b 4) 15
                 lo $ bit-and b 15
               &str:concat (hex-nibble hi) (hex-nibble lo)
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
           :tags $ #{} :internal
         'ensure-finite $ %{} 'CodeEntry
@@ -2875,7 +2729,6 @@
             if
               integer? $ floor x
               , x $ raise $ &str:concat label "| expected a finite number"
-          :examples $ []
           :schema $ quote $ Fn Number String (-> Number)
           :tags $ #{} :internal
         'hex-char-val $ %{} 'CodeEntry
@@ -2891,14 +2744,12 @@
                 (and (&>= code 65) (&<= code 70))
                   &- code 55
                 true 0
-          :examples $ []
           :schema $ quote $ Fn String (-> Number)
           :tags $ #{} :internal
         'hex-nibble $ %{} 'CodeEntry
           :doc "|Internal helper formatting a 4-bit nibble 0..15 as lowercase hex."
           :code $ quote $ defn hex-nibble (n)
             &str:slice |0123456789abcdef n $ &+ n 1
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
           :tags $ #{} :internal
         'nanoid! $ %{} 'CodeEntry
@@ -2998,7 +2849,6 @@
               if
                 &>= m $ &- alphabet-len 1
                 , m $ recur $ &+ (&* m 2) 1
-          :examples $ []
           :schema $ quote $ Fn Number (-> Number)
           :tags $ #{} :internal
         'rand $ %{} 'CodeEntry
@@ -3171,14 +3021,12 @@
                     , 32
                   bit-shr b6 3
               &/ u53 9007199254740992
-          :examples $ []
           :schema $ quote $ Fn (-> Number) (:features :io)
           :tags $ #{} :internal
         'random-bytes-chunk! $ %{} 'CodeEntry
           :doc "|Internal helper reading up to 65536 cryptographically secure random bytes via core secure-random-bytes."
           :code $ quote $ defn random-bytes-chunk! (n)
             random-bytes-loop! n $ []
-          :examples $ []
           :schema $ quote $ Fn Number
             -> $ List Number
             :features :io
@@ -3203,7 +3051,6 @@
                           recur (&+ i 1)
                             append cur $ &+ (&* hi 16) lo
                     recur (&- rem chunk) next-acc
-          :examples $ []
           :schema $ quote $ Fn Number (List Number)
             -> $ List Number
             :features :io
@@ -3283,7 +3130,6 @@
               &str:concat p1 $ &str:concat |- $ &str:concat p2
                 &str:concat |- $ &str:concat p3 $ &str:concat |-
                   &str:concat p4 $ &str:concat |- p5
-          :examples $ []
           :schema $ quote $ Fn (-> String) (:features :io)
           :tests $ [] $ %{} 'TestEntry (:name |rfc4122-format)
             :code $ quote $ let
@@ -3300,23 +3146,20 @@
               assert-detect identity $ or (&= variant |8) (&= variant |9) (&= variant |a) (&= variant |b)
               assert-detect identity $ not= u1 u2
             :tags $ #{} :unit
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.rand
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.rand
     'calcit.std.test $ %{} 'FileEntry
       :defs $ {}
-        'main! $ %{} 'CodeEntry (:doc |)
+        'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! () (run-tests) (try-demos)
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'reload! $ %{} 'CodeEntry (:doc |)
+        'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! () (run-tests) (println "|reload not handled yet") &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'run-tests $ %{} 'CodeEntry (:doc |)
+        'run-tests $ %{} 'CodeEntry
           :code $ quote $ defn run-tests () (fs/main!) (date/main!) (random/main!) (test-path)
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'test-path $ %{} 'CodeEntry (:doc |)
+        'test-path $ %{} 'CodeEntry
           :code $ quote $ defn test-path ()
             assert= |a/b $ join-path $ [] |a |b
             assert= |a $ join-path $ [] |a
@@ -3324,38 +3167,33 @@
             assert= |a/b $ path-dirname |a/b/c
             assert= |c $ path-basename |a/b/c
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit)
-        'try-ctrlc! $ %{} 'CodeEntry (:doc |)
+        'try-ctrlc! $ %{} 'CodeEntry
           :code $ quote $ defn try-ctrlc! ()
             on-ctrl-c! $ fn () (println "|TODO handler...") &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'try-demos $ %{} 'CodeEntry (:doc |)
+        'try-demos $ %{} 'CodeEntry
           :code $ quote $ defn try-demos ()
             println $ md5 |
             println $ md5 |5
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'try-time! $ %{} 'CodeEntry (:doc |)
+        'try-time! $ %{} 'CodeEntry
           :code $ quote $ defn try-time! ()
             set-timeout! 4000 $ fn () (println |doing) &unit
             set-interval! 2000 $ fn () (println "|DO Do Do") &unit
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.test
-          :require (calcit.std.test.fs :as fs) (calcit.std.test.date :as date) (calcit.std.test.rand :as random)
-            calcit.std.process :refer $ on-ctrl-c!
-            calcit.std.time :refer $ set-timeout! set-interval!
-            calcit.std.hash :refer $ md5
-            calcit.std.path :refer $ join-path path-dirname path-basename
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test $ :require (calcit.std.test.fs :as fs) (calcit.std.test.date :as date) (calcit.std.test.rand :as random)
+          calcit.std.process :refer $ on-ctrl-c!
+          calcit.std.time :refer $ set-timeout! set-interval!
+          calcit.std.hash :refer $ md5
+          calcit.std.path :refer $ join-path path-dirname path-basename
     'calcit.std.test.date $ %{} 'FileEntry
       :defs $ {}
-        'main! $ %{} 'CodeEntry (:doc |)
+        'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! () (println &newline "|%%%% test date")
             println "|GET TIME" $ get-time!
             echo |time: $ format-time (get-time!) (Some "|%Y-%m-%d %H:%M:%S %z")
@@ -3370,18 +3208,16 @@
                 , 2 :minutes
               Some "|%Y-%m-%d %H-%M"
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi)
-        'reload! $ %{} 'CodeEntry (:doc |)
+        'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! () (main!)
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.test.date
-          :require $ calcit.std.date :refer $ parse-time format-time get-time! extract-time from-ymd from-ywd add-duration get-timestamp
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test.date $ :require
+          calcit.std.date :refer $ parse-time format-time get-time! extract-time from-ymd from-ywd add-duration get-timestamp
     'calcit.std.test.fs $ %{} 'FileEntry
       :defs $ {} $ 'main!
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn main! () (println "|%%%% test for fs") (println calcit-filename calcit-dirname)
             println $ >
               .len $ calcit.std.fs/read-file |README.md
@@ -3400,14 +3236,12 @@
             create-dir-all! |target/dir2/dir3
             check-write-file! |target/dir8/dir9/file.text |TODO
             append-file! |target/dir8/dir9/file.text $ str &newline "|NEWLINE TODO"
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.test.fs
-          :require
-            calcit.std.$meta :refer $ calcit-filename calcit-dirname
-            calcit.std.fs :refer $ append-file! write-file! path-exists? create-dir! create-dir-all! rename! check-write-file! glob! read-file-by-line!
-            calcit.std.process :refer $ execute!
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test.fs $ :require
+          calcit.std.$meta :refer $ calcit-filename calcit-dirname
+          calcit.std.fs :refer $ append-file! write-file! path-exists? create-dir! create-dir-all! rename! check-write-file! glob! read-file-by-line!
+          calcit.std.process :refer $ execute!
     'calcit.std.test.process $ %{} 'FileEntry
       :defs $ {} $ 'main!
         %{} 'CodeEntry
@@ -3418,14 +3252,13 @@
               fn (event) (println |received-ProcessOutput event) &unit
               , None
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.test.process
-          :require $ calcit.std.process :refer $ stream! ProcessOutput
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test.process $ :require
+          calcit.std.process :refer $ stream! ProcessOutput
     'calcit.std.test.rand $ %{} 'FileEntry
       :defs $ {} $ 'main!
-        %{} 'CodeEntry (:doc |)
+        %{} 'CodeEntry
           :code $ quote $ defn main! () (println "|%%%%%% test random")
             assert-detect identity $ .some? $ rand-nth (range 10)
             assert= None $ rand-nth $ take (range 1) 0
@@ -3458,11 +3291,10 @@
               assert= |4 $ &str:slice u 14 15
             println $ rand-hex-color!
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.test.rand
-          :require $ calcit.std.rand :refer $ rand rand-int rand-shift rand-nth rand-between nanoid! rand-hex-color! uuid-v4!
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test.rand $ :require
+          calcit.std.rand :refer $ rand rand-int rand-shift rand-nth rand-between nanoid! rand-hex-color! uuid-v4!
     'calcit.std.time $ %{} 'FileEntry
       :defs $ {}
         'set-interval $ %{} 'CodeEntry
@@ -3519,23 +3351,20 @@
             Fn (-> Unit) (:features :io :js-ffi :state)
             -> FfiTask
             :features :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.time
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.time $ :require
+          calcit.std.$meta :refer $ calcit-dirname
+          calcit.std.util :refer $ get-dylib-path
     'calcit.std.utc-date $ %{} 'FileEntry
       :defs $ {}
         'UtcDateTime $ %{} 'CodeEntry
           :doc "|UTC calendar date and time with millisecond precision (proleptic Gregorian calendar)."
           :code $ quote $ defstruct UtcDateTime (:year Number) (:month Number) (:day Number) (:hour Number) (:minute Number) (:second Number) (:millisecond Number)
-          :examples $ []
           :schema $ quote StructDef
         'add-ms $ %{} 'CodeEntry
           :doc "|Add delta milliseconds (positive or negative) to a UtcDateTime."
           :code $ quote $ defn add-ms (dt delta-ms)
             from-epoch-ms $ &+ (to-epoch-ms dt) delta-ms
-          :examples $ []
           :schema $ quote $ Fn UtcDateTime Number (-> UtcDateTime)
           :tests $ [] $ %{} 'TestEntry (:name |arithmetic-and-diff)
             :code $ quote $ let
@@ -3570,7 +3399,6 @@
               &-
                 &+ (&* era 146097) doe
                 , 719468
-          :examples $ []
           :schema $ quote $ Fn Number Number Number (-> Number)
           :tags $ #{} :internal
         'days-in-month $ %{} 'CodeEntry
@@ -3584,13 +3412,11 @@
               (&= m 2)
                 if (leap-year? y) 29 28
               true 0
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> Number)
         'diff-ms $ %{} 'CodeEntry
           :doc "|Return signed millisecond difference (a - b) between two UtcDateTime values."
           :code $ quote $ defn diff-ms (a b)
             &- (to-epoch-ms a) (to-epoch-ms b)
-          :examples $ []
           :schema $ quote $ Fn UtcDateTime UtcDateTime (-> Number)
         'format-iso8601 $ %{} 'CodeEntry
           :doc "|Format a UtcDateTime as an RFC 3339 / ISO-8601 UTC string (YYYY-MM-DDTHH:MM:SS.sssZ)."
@@ -3607,7 +3433,6 @@
                 &str:concat |- $ &str:concat ds $ &str:concat |T
                   &str:concat hs $ &str:concat |: $ &str:concat mins
                     &str:concat |: $ &str:concat secs $ &str:concat |. (&str:concat mils |Z)
-          :examples $ []
           :schema $ quote $ Fn UtcDateTime (-> String)
         'format-year $ %{} 'CodeEntry
           :doc "|Format a year as 4+ zero-padded digits (with leading minus for negative years)."
@@ -3615,7 +3440,6 @@
             if (&< y 0)
               &str:concat |- $ pad-zero (&- 0 y) 4
               pad-zero y 4
-          :examples $ []
           :schema $ quote $ Fn Number (-> String)
           :tags $ #{} :internal
         'from-epoch-ms $ %{} 'CodeEntry
@@ -3656,7 +3480,6 @@
                 month $ if (&< mp 10) (&+ mp 3) (&- mp 9)
                 year $ if (&<= month 2) (&+ y0 1) y0
               UtcDateTime :year year :month month :day day :hour hour :minute minute :second second :millisecond millisecond
-          :examples $ []
           :schema $ quote $ Fn Number (-> UtcDateTime)
           :tests $ [] $ %{} 'TestEntry (:name |epoch-negative-and-post2038)
             :code $ quote $ do
@@ -3685,13 +3508,11 @@
               or
                 not= (&number:rem y 100) 0
                 &= (&number:rem y 400) 0
-          :examples $ []
           :schema $ quote $ Fn Number (-> Bool)
         'now-utc! $ %{} 'CodeEntry
           :doc "|Return the current UTC date-time via core unix-time-ms (Native, JS, and WASI Preview 1)."
           :code $ quote $ defn now-utc! ()
             from-epoch-ms $ unix-time-ms
-          :examples $ []
           :schema $ quote $ Fn (-> UtcDateTime) (:features :io)
           :tests $ [] $ %{} 'TestEntry (:name |current-utc-sanity)
             :code $ quote $ let
@@ -3710,7 +3531,6 @@
                 if
                   &>= (&str:count cur) width
                   , cur $ recur $ &str:concat |0 cur
-          :examples $ []
           :schema $ quote $ Fn Number Number (-> String)
           :tags $ #{} :internal
         'parse-digits $ %{} 'CodeEntry
@@ -3731,7 +3551,6 @@
                         recur (&+ i 1)
                           &+ (&* acc 10) (&- code 48)
                         , None
-          :examples $ []
           :schema $ quote $ Fn String Number Number
             -> $ Option Number
           :tags $ #{} :internal
@@ -3769,7 +3588,6 @@
                         Result :err "|parse-iso8601: missing fractional digits after '.'"
                         Result :ok $ [] ms-acc i
               Result :ok $ [] 0 pos
-          :examples $ []
           :schema $ quote $ Fn String Number Number
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -3836,7 +3654,6 @@
                                                               local-dt $ UtcDateTime :year year :month month :day day :hour hour :minute minute :second second :millisecond ms
                                                             if (&= offset-ms 0) (Result :ok local-dt)
                                                               Result :ok $ from-epoch-ms $ &- (to-epoch-ms local-dt) offset-ms
-          :examples $ []
           :schema $ quote $ Fn String
             -> $ Result UtcDateTime String
           :tests $ [] $ %{} 'TestEntry (:name |rfc3339-and-leap-years)
@@ -3903,7 +3720,6 @@
                                   Result :ok $ if (&= sign-ch |+) mag $ &- 0 mag
                       Result :err "|parse-iso8601: invalid timezone offset format"
                 true $ Result :err "|parse-iso8601: expected Z or +/-HH:MM timezone"
-          :examples $ []
           :schema $ quote $ Fn String Number Number
             -> $ Result Number String
           :tags $ #{} :internal
@@ -3920,19 +3736,17 @@
                     &+
                       &* (:second dt) 1000
                       :millisecond dt
-          :examples $ []
           :schema $ quote $ Fn UtcDateTime (-> Number)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.utc-date
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.utc-date
     'calcit.std.util $ %{} 'FileEntry
       :defs $ {}
-        'decode-bool $ %{} 'CodeEntry (:doc |)
+        'decode-bool $ %{} 'CodeEntry
           :code $ quote $ defmacro decode-bool (raw)
             quasiquote $ match (try-decode-map-as ~raw 'Bool)
               (:ok value) value
               (:err message)
                 raise $ str "|FFI result decode failed: " message
-          :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr Bool
           :tests $ []
@@ -3942,13 +3756,12 @@
             %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
               :code $ quote $ decode-bool |true
               :tags $ #{} :unit
-        'decode-number $ %{} 'CodeEntry (:doc |)
+        'decode-number $ %{} 'CodeEntry
           :code $ quote $ defmacro decode-number (raw)
             quasiquote $ match (try-decode-map-as ~raw 'Number)
               (:ok value) value
               (:err message)
                 raise $ str "|FFI result decode failed: " message
-          :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr Number
           :tests $ []
@@ -3958,13 +3771,12 @@
             %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
               :code $ quote $ decode-number |3
               :tags $ #{} :unit
-        'decode-string $ %{} 'CodeEntry (:doc |)
+        'decode-string $ %{} 'CodeEntry
           :code $ quote $ defmacro decode-string (raw)
             quasiquote $ match (try-decode-map-as ~raw 'String)
               (:ok value) value
               (:err message)
                 raise $ str "|FFI result decode failed: " message
-          :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr String
           :tests $ []
@@ -3974,14 +3786,13 @@
             %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-number)
               :code $ quote $ decode-string 1
               :tags $ #{} :unit
-        'decode-string-list $ %{} 'CodeEntry (:doc |)
+        'decode-string-list $ %{} 'CodeEntry
           :code $ quote $ defmacro decode-string-list (raw)
             quasiquote $ match
               try-decode-map-as ~raw $ List String
               (:ok value) value
               (:err message)
                 raise $ str "|FFI result decode failed: " message
-          :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr $ List String
           :tests $ []
@@ -3992,14 +3803,13 @@
             %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-mixed-list)
               :code $ quote $ decode-string-list ([] |a 1)
               :tags $ #{} :unit
-        'decode-tag-number-map $ %{} 'CodeEntry (:doc |)
+        'decode-tag-number-map $ %{} 'CodeEntry
           :code $ quote $ defmacro decode-tag-number-map (raw)
             quasiquote $ match
               try-decode-map-as ~raw $ Map Tag Number
               (:ok value) value
               (:err message)
                 raise $ str "|FFI result decode failed: " message
-          :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr $ Map Tag Number
           :tests $ []
@@ -4012,14 +3822,13 @@
               :code $ quote $ decode-tag-number-map
                 {} $ :a |one
               :tags $ #{} :unit
-        'decode-unit $ %{} 'CodeEntry (:doc |)
+        'decode-unit $ %{} 'CodeEntry
           :code $ quote $ defmacro decode-unit (raw)
             quasiquote $ match
               try-decode-map-as ~raw $ Option Unit
               (:ok _) &unit
               (:err message)
                 raise $ str "|FFI result decode failed: " message
-          :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr Unit
           :tests $ []
@@ -4034,25 +3843,22 @@
             %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
               :code $ quote $ decode-unit |done
               :tags $ #{} :unit
-        'get-dylib-ext $ %{} 'CodeEntry (:doc |)
+        'get-dylib-ext $ %{} 'CodeEntry
           :code $ quote $ defmacro get-dylib-ext ()
             let
                 os $ &get-os
               if (= os :macos) |.dylib $ if (= os :windows) |.dll |.so
-          :examples $ []
           :schema $ quote $ Macro
             -> $ Expr String
             :capabilities :platform-read
-        'get-dylib-path $ %{} 'CodeEntry (:doc |)
+        'get-dylib-path $ %{} 'CodeEntry
           :code $ quote $ defn get-dylib-path (p)
             str (or-current-path calcit-dirname) p $ get-dylib-ext
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
-        'or-current-path $ %{} 'CodeEntry (:doc |)
+        'or-current-path $ %{} 'CodeEntry
           :code $ quote $ defn or-current-path (p)
             if (blank? p) |. p
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns calcit.std.util
-          :require $ calcit.std.$meta :refer $ calcit-dirname
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.util $ :require
+          calcit.std.$meta :refer $ calcit-dirname
