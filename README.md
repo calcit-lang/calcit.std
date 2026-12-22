@@ -1,6 +1,26 @@
 # Calcit STD
 
-Calcit Rust runtime 的标准原生模块。
+Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/WASM）纯 Static Core 命名空间**与 **Native 宿主能力命名空间**。
+
+## 命名空间分层（三后端可移植 vs Native 宿主）
+
+### 三后端可移植命名空间（无需 native dylib）
+
+- `calcit.std.pure`：纯 Static Core 数值辅助函数、UTF-8 编码、确定性 hex 颜色与 RFC 1321 MD5（Native / JS / WASM / WASI）。
+- `calcit.std.path`：纯 Static Core POSIX 路径拼接与解析（`join-path`、`path-dirname`、`path-basename`、`path-extname`、`path-normalize`、`path-split`、`path-is-abs?`、`path-strip-ext`、`path-with-ext`；Native / JS / WASM / WASI）。
+- `calcit.std.cirru-edn`：纯 Static Core Cirru / Cirru EDN 解析与格式化（Native / JS / WASM / WASI）。
+- `calcit.std.encoding`：纯 Static Core 编码与解码（`hex-encode`/`hex-decode`、`base64-encode`/`base64-decode`、`base64url-encode`/`base64url-decode`、`url-encode`/`url-decode`、`utf8-bytes->string` 及 `*-bytes` 字节级版本；Native / JS / WASM / WASI）。
+- `calcit.std.crypto`：纯 Static Core FIPS 180-4 `sha256`/`sha256-bytes` 与 RFC 4231 `hmac-sha256`/`hmac-sha256-bytes`（Native / JS / WASM / WASI）。
+- `calcit.std.utc-date`：基于 Howard Hinnant 整数历法算法的 `UtcDateTime` 结构体、`from-epoch-ms`、`to-epoch-ms`、`format-iso8601`、`parse-iso8601`、`add-ms`、`diff-ms`（Native / JS / WASM / WASI），以及调用核心 `unix-time-ms` 的 `now-utc!`（Native / JS / WASI Preview 1）。
+- `calcit.std.rand`：基于核心 `secure-random-bytes` 的纯 Calcit 密码学随机数与标识符生成（`rand`、`rand-int`、`rand-between`、`rand-shift`、`rand-nth`、`rand-hex-color!`、`nanoid!`、`uuid-v4!`；零 Rust dylib，支持 Native / JS / WASI 0.3）。
+
+### Native 宿主能力命名空间（依赖 `libcalcit_std` dylib）
+
+- `calcit.std.fs`：扩展文件系统操作（`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!`、`walk-dir`、`read-file-by-line!`）及转发至 core `FsPath` 的兼容封装。
+- `calcit.std.process`：同步子进程（`execute-result!`、`execute!`）、流式输出（`stream!`）与 Ctrl-C 信号订阅（`on-ctrl-c!`）。
+- `calcit.std.time`：可取消异步定时器（`set-timeout!`、`set-interval!`）。
+- `calcit.std.date`：基于本地宿主 `chrono` 的日期格式化、解析与日历运算（无时区需求的跨后端 UTC 计算优先使用 `calcit.std.utc-date`）。
+- `calcit.std.hash`：`md5`（保留作为 `calcit-bindgen` C-safe FFI 基准契约；纯三后端场景可使用 `calcit.std.pure/md5` 或 `calcit.std.crypto/sha256`）。
 
 ## 对使用者的影响
 
@@ -251,6 +271,28 @@ calcit.std.rand/nanoid! (Option :some 9) (Option :none)
 calcit.std.rand/nanoid! (Option :some 9) (Option :some |abcd) (; charset)
 
 calcit.std.rand/rand-hex-color!
+
+calcit.std.rand/uuid-v4!
+```
+
+纯 Static Core 编码（`calcit.std.encoding`）、密码学摘要（`calcit.std.crypto`）与 UTC/ISO-8601 日期时间（`calcit.std.utc-date`）可在 Native、JS 与 WASM/WASI 上一致运行：
+
+```cirru
+calcit.std.encoding/hex-encode |foobar
+
+calcit.std.encoding/base64-encode |foobar
+
+calcit.std.encoding/base64url-encode |foobar
+
+calcit.std.encoding/url-encode "|hello world!"
+
+calcit.std.crypto/sha256 |abc
+
+calcit.std.crypto/hmac-sha256 |Jefe "|what do ya want for nothing?"
+
+calcit.std.utc-date/format-iso8601 (calcit.std.utc-date/from-epoch-ms 0)
+
+calcit.std.utc-date/parse-iso8601 |2024-02-29T12:34:56.789Z
 ```
 
 ```cirru.no-check

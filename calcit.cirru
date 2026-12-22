@@ -813,6 +813,297 @@
       :ns $ %{} 'NsEntry
         :doc "|Pure Static Core Cirru EDN parser and leaf formatter for WASI components"
         :code $ quote $ ns calcit.std.cirru-edn
+    'calcit.std.crypto $ %{} 'FileEntry
+      :defs $ {}
+        'Sha256State $ %{} 'CodeEntry
+          :doc "|Eight 32-bit SHA-256 working/digest state words."
+          :code $ quote $ defstruct Sha256State (:a Number) (:b Number) (:c Number) (:d Number) (:e Number) (:f Number) (:g Number) (:h Number)
+          :examples $ []
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'append-be32 $ %{} 'CodeEntry
+          :doc "|Append a 32-bit word as 4 big-endian bytes to a byte list."
+          :code $ quote $ defn append-be32 (acc w)
+            append
+              append
+                append
+                  append acc $ bit-and (ushr32 w 24) 255
+                  bit-and (ushr32 w 16) 255
+                bit-and (ushr32 w 8) 255
+              bit-and w 255
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number
+            -> $ List Number
+          :tags $ #{} :internal
+        'concat-bytes $ %{} 'CodeEntry (:doc "|Concatenate two byte lists.")
+          :code $ quote $ defn concat-bytes (a b)
+            foldl b a $ fn (acc x) (append acc x)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+        'hmac-sha256 $ %{} 'CodeEntry
+          :doc "|Pure Static Core RFC 2104 / RFC 4231 HMAC-SHA-256 returning a 64-char lowercase hex digest."
+          :code $ quote $ defn hmac-sha256 (key msg)
+            let
+                mac $ hmac-sha256-bytes (string->utf8-bytes key) (string->utf8-bytes msg)
+              bytes->hex mac 0 32 |
+          :examples $ []
+          :schema $ quote $ Fn String String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4231-vectors)
+            :code $ quote $ do
+              assert= |5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843 $ calcit.std.crypto/hmac-sha256 |Jefe "|what do ya want for nothing?"
+              let
+                  key-20 $ [] 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11 11
+                  msg-1 $ calcit.std.pure/string->utf8-bytes "|Hi There"
+                  mac-1 $ calcit.std.crypto/hmac-sha256-bytes key-20 msg-1
+                assert= |b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7 $ calcit.std.pure/bytes->hex mac-1 0 32 |
+              let
+                  key-131 $ map (range 131)
+                    fn (_) 170
+                  msg-6 $ calcit.std.pure/string->utf8-bytes "|Test Using Larger Than Block-Size Key - Hash Key First"
+                  mac-6 $ calcit.std.crypto/hmac-sha256-bytes key-131 msg-6
+                assert= |60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54 $ calcit.std.pure/bytes->hex mac-6 0 32 |
+            :tags $ #{} :unit
+        'hmac-sha256-bytes $ %{} 'CodeEntry
+          :doc "|Pure Static Core RFC 2104 / RFC 4231 HMAC-SHA-256 returning 32 raw bytes (0..255)."
+          :code $ quote $ defn hmac-sha256-bytes (key-bytes msg-bytes)
+            let
+                k0 $ if
+                  &> (&list:count key-bytes) 64
+                  sha256-bytes key-bytes
+                  , key-bytes
+                k64 $ pad-key-64 k0
+                ipad $ xor-bytes k64 54 0 64 $ []
+                opad $ xor-bytes k64 92 0 64 $ []
+                inner $ sha256-bytes $ concat-bytes ipad msg-bytes
+              sha256-bytes $ concat-bytes opad inner
+          :examples $ []
+          :schema $ quote $ Fn (List Number) (List Number)
+            -> $ List Number
+        'num-at $ %{} 'CodeEntry
+          :doc "|Internal Static Core helper reading a number from List<Number>."
+          :code $ quote $ defn num-at (xs idx)
+            match (.get xs idx)
+              (:some v) v
+              (:none) 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number (-> Number)
+          :tags $ #{} :internal
+        'pad-key-64 $ %{} 'CodeEntry
+          :doc "|Pad a byte list with trailing zeros to 64 bytes for HMAC block size."
+          :code $ quote $ defn pad-key-64 (bs)
+            if
+              &>= (&list:count bs) 64
+              , bs $ recur $ append bs 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+        'rotr32 $ %{} 'CodeEntry (:doc "|32-bit unsigned right rotation on signed i32.")
+          :code $ quote $ defn rotr32 (x n)
+            bit-or (ushr32 x n)
+              bit-shl x $ &- 32 n
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+          :tags $ #{} :internal
+        'sha256 $ %{} 'CodeEntry
+          :doc "|Pure Static Core FIPS 180-4 SHA-256 lowercase 64-char hex digest of a UTF-8 String."
+          :code $ quote $ defn sha256 (s)
+            let
+                digest $ sha256-bytes $ string->utf8-bytes s
+              bytes->hex digest 0 32 |
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |fips180-4-vectors)
+            :code $ quote $ do
+              assert= |e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 $ calcit.std.crypto/sha256 |
+              assert= |ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad $ calcit.std.crypto/sha256 |abc
+              assert= |248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1 $ calcit.std.crypto/sha256 |abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq
+            :tags $ #{} :unit
+        'sha256-bytes $ %{} 'CodeEntry
+          :doc "|Pure Static Core FIPS 180-4 SHA-256 returning 32 raw digest bytes (0..255)."
+          :code $ quote $ defn sha256-bytes (bs)
+            let
+                padded $ sha256-pad-bytes bs
+                ks $ sha256-k-list
+                init-st $ Sha256State :a 1779033703 :b -1150833019 :c 1013904242 :d -1521486534 :e 1359893119 :f -1694144372 :g 528734635 :h 1541459225
+                final-st $ sha256-process-blocks padded 0 (&list:count padded) init-st ks
+                empty-out $ []
+              append-be32
+                append-be32
+                  append-be32
+                    append-be32
+                      append-be32
+                        append-be32
+                          append-be32
+                            append-be32 empty-out $ :a final-st
+                            :b final-st
+                          :c final-st
+                        :d final-st
+                      :e final-st
+                    :f final-st
+                  :g final-st
+                :h final-st
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+        'sha256-k-list $ %{} 'CodeEntry
+          :doc "|64 FIPS 180-4 SHA-256 round constants as signed 32-bit integers."
+          :code $ quote $ defn sha256-k-list ()
+            [] 1116352408 1899447441 -1245643825 -373957723 961987163 1508970993 -1841331548 -1424204075 -670586216 310598401 607225278 1426881987 1925078388 -2132889090 -1680079193 -1046744716 -459576895 -272742522 264347078 604807628 770255983 1249150122 1555081692 1996064986 -1740746414 -1473132947 -1341970488 -1084653625 -958395405 -710438585 113926993 338241895 666307205 773529912 1294757372 1396182291 1695183700 1986661051 -2117940946 -1838011259 -1564481375 -1474664885 -1035236496 -949202525 -778901479 -694614492 -200395387 275423344 430227734 506948616 659060556 883997877 958139571 1322822218 1537002063 1747873779 1955562222 2024104815 -2067236844 -1933114872 -1866530822 -1538233109 -1090935817 -965641998
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ List Number
+          :tags $ #{} :internal
+        'sha256-pad-bytes $ %{} 'CodeEntry
+          :doc "|Apply FIPS 180-4 padding with 64-bit big-endian bit length."
+          :code $ quote $ defn sha256-pad-bytes (bs)
+            let
+                bit-len $ &* (&list:count bs) 8
+                hi $ floor $ &/ bit-len 4294967296
+                lo $ &- bit-len $ &* hi 4294967296
+                padded $ sha256-zero-pad $ append bs 128
+                b0 $ bit-and (ushr32 hi 24) 255
+                b1 $ bit-and (ushr32 hi 16) 255
+                b2 $ bit-and (ushr32 hi 8) 255
+                b3 $ bit-and hi 255
+                b4 $ bit-and (ushr32 lo 24) 255
+                b5 $ bit-and (ushr32 lo 16) 255
+                b6 $ bit-and (ushr32 lo 8) 255
+                b7 $ bit-and lo 255
+              append
+                append
+                  append
+                    append
+                      append
+                        append
+                          append (append padded b0) b1
+                          , b2
+                        , b3
+                      , b4
+                    , b5
+                  , b6
+                , b7
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+        'sha256-process-blocks $ %{} 'CodeEntry
+          :doc "|Fold 64-byte padded blocks through SHA-256 compression."
+          :code $ quote $ defn sha256-process-blocks (bs offset total st ks)
+            if (&>= offset total) st $ let
+                w16 $ sha256-schedule-init bs offset 0 $ []
+                w64 $ sha256-schedule-expand 16 w16
+                comp $ sha256-round 0 st w64 ks
+                next-st $ Sha256State :a
+                  add32 (:a st) (:a comp)
+                  , :b
+                    add32 (:b st) (:b comp)
+                    , :c
+                      add32 (:c st) (:c comp)
+                      , :d
+                        add32 (:d st) (:d comp)
+                        , :e
+                          add32 (:e st) (:e comp)
+                          , :f
+                            add32 (:f st) (:f comp)
+                            , :g
+                              add32 (:g st) (:g comp)
+                              , :h $ add32 (:h st) (:h comp)
+              recur bs (&+ offset 64) total next-st ks
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number Sha256State (List Number) (-> Sha256State)
+          :tags $ #{} :internal
+        'sha256-round $ %{} 'CodeEntry
+          :doc "|Execute 64 SHA-256 compression rounds on one 64-byte block."
+          :code $ quote $ defn sha256-round (i st w ks)
+            if (&>= i 64) st $ let
+                a $ :a st
+                b $ :b st
+                c $ :c st
+                d $ :d st
+                e $ :e st
+                f $ :f st
+                g $ :g st
+                h $ :h st
+                s1 $ bit-xor (rotr32 e 6)
+                  bit-xor (rotr32 e 11) (rotr32 e 25)
+                ch $ bit-xor (bit-and e f)
+                  bit-and (bit-not e) g
+                temp1 $ add32
+                  add32 (add32 h s1)
+                    add32 ch $ num-at ks i
+                  num-at w i
+                s0 $ bit-xor (rotr32 a 2)
+                  bit-xor (rotr32 a 13) (rotr32 a 22)
+                maj $ bit-xor (bit-and a b)
+                  bit-xor (bit-and a c) (bit-and b c)
+                temp2 $ add32 s0 maj
+                next-st $ Sha256State :a (add32 temp1 temp2) :b a :c b :d c :e (add32 d temp1) :f e :g f :h g
+              recur (&+ i 1) next-st w ks
+          :examples $ []
+          :schema $ quote $ Fn Number Sha256State (List Number) (List Number) (-> Sha256State)
+          :tags $ #{} :internal
+        'sha256-schedule-expand $ %{} 'CodeEntry
+          :doc "|Expand 16 SHA-256 message words to 64 schedule words."
+          :code $ quote $ defn sha256-schedule-expand (i w)
+            if (&>= i 64) w $ let
+                w15 $ num-at w $ &- i 15
+                w2 $ num-at w $ &- i 2
+                w16 $ num-at w $ &- i 16
+                w7 $ num-at w $ &- i 7
+                s0 $ bit-xor (rotr32 w15 7)
+                  bit-xor (rotr32 w15 18) (ushr32 w15 3)
+                s1 $ bit-xor (rotr32 w2 17)
+                  bit-xor (rotr32 w2 19) (ushr32 w2 10)
+                wi $ add32 (add32 w16 s0) (add32 w7 s1)
+              recur (&+ i 1) (append w wi)
+          :examples $ []
+          :schema $ quote $ Fn Number (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+        'sha256-schedule-init $ %{} 'CodeEntry
+          :doc "|Decode 16 big-endian 32-bit words from a 64-byte block."
+          :code $ quote $ defn sha256-schedule-init (bs offset i acc)
+            if (&>= i 16) acc $ let
+                base $ &+ offset $ &* i 4
+                b0 $ num-at bs base
+                b1 $ num-at bs $ &+ base 1
+                b2 $ num-at bs $ &+ base 2
+                b3 $ num-at bs $ &+ base 3
+                w $ bit-or (bit-shl b0 24)
+                  bit-or (bit-shl b1 16)
+                    bit-or (bit-shl b2 8) b3
+              recur bs offset (&+ i 1) (append acc w)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+        'sha256-zero-pad $ %{} 'CodeEntry
+          :doc "|Append zero bytes until byte count mod 64 == 56."
+          :code $ quote $ defn sha256-zero-pad (bs)
+            if
+              &=
+                &number:rem (&list:count bs) 64
+                , 56
+              , bs $ recur $ append bs 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+        'xor-bytes $ %{} 'CodeEntry
+          :doc "|XOR every byte in a list with a constant byte mask."
+          :code $ quote $ defn xor-bytes (bs mask i n acc)
+            if (&>= i n) acc $ recur bs mask (&+ i 1) n $ append acc
+              bit-xor (num-at bs i) mask
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number Number (List Number)
+            -> $ List Number
+          :tags $ #{} :internal
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns calcit.std.crypto
+          :require $ calcit.std.pure :refer $ add32 ushr32 string->utf8-bytes bytes->hex
     'calcit.std.date $ %{} 'FileEntry
       :defs $ {}
         'Date0 $ %{} 'CodeEntry (:doc |)
@@ -917,6 +1208,552 @@
           :require
             calcit.std.$meta :refer $ calcit-dirname
             calcit.std.util :refer $ get-dylib-path decode-number decode-string decode-tag-number-map
+    'calcit.std.encoding $ %{} 'FileEntry
+      :defs $ {}
+        'b64-char-val $ %{} 'CodeEntry (:doc "|Internal Base64/Base64URL sextet decoder.")
+          :code $ quote $ defn b64-char-val (ch url?)
+            let
+                c $ get-char-code ch
+              cond
+                  and (&>= c 65) (&<= c 90)
+                  Some $ &- c 65
+                (and (&>= c 97) (&<= c 122))
+                  Some $ &- c 71
+                (and (&>= c 48) (&<= c 57))
+                  Some $ &+ c 4
+                (and (not url?) (&= c 43))
+                  Some 62
+                (and (not url?) (&= c 47))
+                  Some 63
+                (and url? (&= c 45))
+                  Some 62
+                (and url? (&= c 95))
+                  Some 63
+                true None
+          :examples $ []
+          :schema $ quote $ Fn String Bool
+            -> $ Option Number
+          :tags $ #{} :internal
+        'b64-decode-loop $ %{} 'CodeEntry
+          :doc "|Internal Base64/Base64URL decoding loop over unpadded input."
+          :code $ quote $ defn b64-decode-loop (s i n url? acc)
+            if (&>= i n) (Result :ok acc)
+              let
+                  rem $ &- n i
+                if (&< rem 2) (Result :err "|base64-decode: invalid trailing length")
+                  let
+                      v0 $ b64-char-val
+                        &str:slice s i $ &+ i 1
+                        , url?
+                      v1 $ b64-char-val
+                        &str:slice s (&+ i 1) (&+ i 2)
+                        , url?
+                    match v0
+                      (:none) (Result :err "|base64-decode: invalid character")
+                      (:some a)
+                        match v1
+                          (:none) (Result :err "|base64-decode: invalid character")
+                          (:some b)
+                            cond
+                                &= rem 2
+                                if
+                                  not= (bit-and b 15) 0
+                                  Result :err "|base64-decode: non-zero trailing bits"
+                                  let
+                                      byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                    Result :ok $ append acc byte0
+                              (&= rem 3)
+                                match
+                                  b64-char-val
+                                    &str:slice s (&+ i 2) (&+ i 3)
+                                    , url?
+                                  (:none) (Result :err "|base64-decode: invalid character")
+                                  (:some c)
+                                    if
+                                      not= (bit-and c 3) 0
+                                      Result :err "|base64-decode: non-zero trailing bits"
+                                      let
+                                          byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                          byte1 $ bit-or
+                                            bit-shl (bit-and b 15) 4
+                                            bit-shr c 2
+                                        Result :ok $ append (append acc byte0) byte1
+                              true $ match
+                                b64-char-val
+                                  &str:slice s (&+ i 2) (&+ i 3)
+                                  , url?
+                                (:none) (Result :err "|base64-decode: invalid character")
+                                (:some c)
+                                  match
+                                    b64-char-val
+                                      &str:slice s (&+ i 3) (&+ i 4)
+                                      , url?
+                                    (:none) (Result :err "|base64-decode: invalid character")
+                                    (:some d)
+                                      let
+                                          byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                          byte1 $ bit-or
+                                            bit-shl (bit-and b 15) 4
+                                            bit-shr c 2
+                                          byte2 $ bit-or
+                                            bit-shl (bit-and c 3) 6
+                                            , d
+                                        recur s (&+ i 4) n url? $ append
+                                          append (append acc byte0) byte1
+                                          , byte2
+          :examples $ []
+          :schema $ quote $ Fn String Number Number Bool (List Number)
+            -> $ Result (List Number) String
+          :tags $ #{} :internal
+        'b64-encode-core $ %{} 'CodeEntry
+          :doc "|Internal Base64/Base64URL encoder over a 64-character alphabet."
+          :code $ quote $ defn b64-encode-core (bs alphabet pad?)
+            let
+                n $ &list:count bs
+              loop
+                  i 0
+                  out |
+                if (&>= i n) out $ let
+                    rem $ &- n i
+                    b0 $ byte-at bs i
+                    b1 $ if (&> rem 1)
+                      byte-at bs $ &+ i 1
+                      , 0
+                    b2 $ if (&> rem 2)
+                      byte-at bs $ &+ i 2
+                      , 0
+                    c0 $ bit-and (bit-shr b0 2) 63
+                    c1 $ bit-or
+                      bit-shl (bit-and b0 3) 4
+                      bit-and (bit-shr b1 4) 15
+                    c2 $ bit-or
+                      bit-shl (bit-and b1 15) 2
+                      bit-and (bit-shr b2 6) 3
+                    c3 $ bit-and b2 63
+                    s0 $ &str:slice alphabet c0 $ &+ c0 1
+                    s1 $ &str:slice alphabet c1 $ &+ c1 1
+                    s2 $ if (&> rem 1)
+                      &str:slice alphabet c2 $ &+ c2 1
+                      if pad? |= |
+                    s3 $ if (&> rem 2)
+                      &str:slice alphabet c3 $ &+ c3 1
+                      if pad? |= |
+                  recur (&+ i 3)
+                    &str:concat out $ &str:concat s0 $ &str:concat s1 (&str:concat s2 s3)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) String Bool (-> String)
+          :tags $ #{} :internal
+        'base64-decode $ %{} 'CodeEntry
+          :doc "|Decode standard RFC 4648 Base64 into a strict UTF-8 String."
+          :code $ quote $ defn base64-decode (s)
+            match (base64-decode-bytes s)
+              (:err e) (Result :err e)
+              (:ok bs) (utf8-bytes->string bs)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4648-roundtrip)
+            :code $ quote $ do
+              assert= (Result :ok |) (calcit.std.encoding/base64-decode |)
+              assert= (Result :ok |f) (calcit.std.encoding/base64-decode |Zg==)
+              assert= (Result :ok |fo) (calcit.std.encoding/base64-decode |Zm8=)
+              assert= (Result :ok |foobar) (calcit.std.encoding/base64-decode |Zm9vYmFy)
+              assert=
+                Result :ok $ [] 251 255
+                calcit.std.encoding/base64-decode-bytes |+/8=
+              assert-detect identity $ .err? $ calcit.std.encoding/base64-decode |abc
+              assert-detect identity $ .err? $ calcit.std.encoding/base64-decode |Zh==
+            :tags $ #{} :unit
+        'base64-decode-bytes $ %{} 'CodeEntry
+          :doc "|Strictly decode standard RFC 4648 Base64 into raw bytes (0..255)."
+          :code $ quote $ defn base64-decode-bytes (s)
+            let
+                n $ &str:count s
+              cond
+                  &= n 0
+                  Result :ok $ []
+                (not= (&number:rem n 4) 0)
+                  Result :err "|base64-decode: length must be a multiple of 4"
+                true $ let
+                    unpadded-len $ cond
+                        and (&>= n 2)
+                          &=
+                            &str:slice s (&- n 2) n
+                            , |==
+                        &- n 2
+                      (&= (&str:slice s (&- n 1) n) |=)
+                        &- n 1
+                      true n
+                  b64-decode-loop s 0 unpadded-len false $ []
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result (List Number) String
+        'base64-encode $ %{} 'CodeEntry
+          :doc "|Encode a UTF-8 String into standard RFC 4648 Base64."
+          :code $ quote $ defn base64-encode (s)
+            base64-encode-bytes $ string->utf8-bytes s
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4648-vectors)
+            :code $ quote $ do
+              assert= | $ calcit.std.encoding/base64-encode |
+              assert= |Zg== $ calcit.std.encoding/base64-encode |f
+              assert= |Zm8= $ calcit.std.encoding/base64-encode |fo
+              assert= |Zm9v $ calcit.std.encoding/base64-encode |foo
+              assert= |Zm9vYg== $ calcit.std.encoding/base64-encode |foob
+              assert= |Zm9vYmE= $ calcit.std.encoding/base64-encode |fooba
+              assert= |Zm9vYmFy $ calcit.std.encoding/base64-encode |foobar
+              assert= |+/8= $ calcit.std.encoding/base64-encode-bytes $ [] 251 255
+            :tags $ #{} :unit
+        'base64-encode-bytes $ %{} 'CodeEntry
+          :doc "|Encode raw bytes (0..255) into standard RFC 4648 Base64 with \"=\" padding."
+          :code $ quote $ defn base64-encode-bytes (bs)
+            b64-encode-core bs |ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/ true
+          :examples $ []
+          :schema $ quote $ Fn (List Number) (-> String)
+        'base64url-decode $ %{} 'CodeEntry
+          :doc "|Decode RFC 4648 §5 Base64URL into a strict UTF-8 String."
+          :code $ quote $ defn base64url-decode (s)
+            match (base64url-decode-bytes s)
+              (:err e) (Result :err e)
+              (:ok bs) (utf8-bytes->string bs)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4648-url-roundtrip)
+            :code $ quote $ do
+              assert= (Result :ok |foobar) (calcit.std.encoding/base64url-decode |Zm9vYmFy)
+              assert= (Result :ok |f) (calcit.std.encoding/base64url-decode |Zg)
+              assert=
+                Result :ok $ [] 251 255
+                calcit.std.encoding/base64url-decode-bytes |-_8
+              assert=
+                Result :ok $ [] 251 255
+                calcit.std.encoding/base64url-decode-bytes |-_8=
+              assert-detect identity $ .err? $ calcit.std.encoding/base64url-decode |a
+              assert-detect identity $ .err? $ calcit.std.encoding/base64url-decode |+/8=
+            :tags $ #{} :unit
+        'base64url-decode-bytes $ %{} 'CodeEntry
+          :doc "|Decode unpadded or padded RFC 4648 §5 Base64URL into raw bytes (0..255)."
+          :code $ quote $ defn base64url-decode-bytes (s)
+            let
+                n $ &str:count s
+              cond
+                  &= n 0
+                  Result :ok $ []
+                true $ let
+                    unpadded-len $ cond
+                        and (&>= n 2)
+                          &=
+                            &str:slice s (&- n 2) n
+                            , |==
+                        &- n 2
+                      (&= (&str:slice s (&- n 1) n) |=)
+                        &- n 1
+                      true n
+                  if
+                    &= (&number:rem unpadded-len 4) 1
+                    Result :err "|base64url-decode: invalid length"
+                    b64-decode-loop s 0 unpadded-len true $ []
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result (List Number) String
+        'base64url-encode $ %{} 'CodeEntry
+          :doc "|Encode a UTF-8 String into unpadded RFC 4648 §5 Base64URL."
+          :code $ quote $ defn base64url-encode (s)
+            base64url-encode-bytes $ string->utf8-bytes s
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4648-url-vectors)
+            :code $ quote $ do
+              assert= | $ calcit.std.encoding/base64url-encode |
+              assert= |Zg $ calcit.std.encoding/base64url-encode |f
+              assert= |Zm9vYmFy $ calcit.std.encoding/base64url-encode |foobar
+              assert= |-_8 $ calcit.std.encoding/base64url-encode-bytes $ [] 251 255
+            :tags $ #{} :unit
+        'base64url-encode-bytes $ %{} 'CodeEntry
+          :doc "|Encode raw bytes (0..255) into unpadded RFC 4648 §5 Base64URL."
+          :code $ quote $ defn base64url-encode-bytes (bs)
+            b64-encode-core bs |ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_ false
+          :examples $ []
+          :schema $ quote $ Fn (List Number) (-> String)
+        'byte-at $ %{} 'CodeEntry
+          :doc "|Internal helper reading a byte from List<Number> with 0 fallback."
+          :code $ quote $ defn byte-at (bs idx)
+            match (.get bs idx)
+              (:some v) v
+              (:none) 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number (-> Number)
+          :tags $ #{} :internal
+        'hex-char->nibble $ %{} 'CodeEntry
+          :doc "|Internal helper decoding an ASCII hex digit to Option<Number> 0..15."
+          :code $ quote $ defn hex-char->nibble (ch)
+            let
+                c $ get-char-code ch
+              cond
+                  and (&>= c 48) (&<= c 57)
+                  Some $ &- c 48
+                (and (&>= c 97) (&<= c 102))
+                  Some $ &- c 87
+                (and (&>= c 65) (&<= c 70))
+                  Some $ &- c 55
+                true None
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Option Number
+          :tags $ #{} :internal
+        'hex-decode $ %{} 'CodeEntry
+          :doc "|Decode a hexadecimal string into a strict UTF-8 String."
+          :code $ quote $ defn hex-decode (s)
+            match (hex-decode-bytes s)
+              (:err e) (Result :err e)
+              (:ok bs) (utf8-bytes->string bs)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4648-roundtrip)
+            :code $ quote $ do
+              assert= (Result :ok |) (calcit.std.encoding/hex-decode |)
+              assert= (Result :ok |foobar) (calcit.std.encoding/hex-decode |666F6f626172)
+              assert=
+                Result :ok $ [] 0 10 255
+                calcit.std.encoding/hex-decode-bytes |000aFF
+              assert-detect identity $ .err? $ calcit.std.encoding/hex-decode |abc
+              assert-detect identity $ .err? $ calcit.std.encoding/hex-decode |zz
+            :tags $ #{} :unit
+        'hex-decode-bytes $ %{} 'CodeEntry
+          :doc "|Decode an uppercase or lowercase hexadecimal string into raw bytes (0..255)."
+          :code $ quote $ defn hex-decode-bytes (s)
+            let
+                n $ &str:count s
+              if
+                not= (&number:rem n 2) 0
+                Result :err "|hex-decode: input length must be even"
+                hex-decode-loop s 0 n $ []
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result (List Number) String
+        'hex-decode-loop $ %{} 'CodeEntry (:doc "|Internal hex decoding loop.")
+          :code $ quote $ defn hex-decode-loop (s i n acc)
+            if (&>= i n) (Result :ok acc)
+              let
+                  c0 $ &str:slice s i $ &+ i 1
+                  c1 $ &str:slice s (&+ i 1) (&+ i 2)
+                match (hex-char->nibble c0)
+                  (:none)
+                    Result :err $ &str:concat "|hex-decode: invalid hex character: " c0
+                  (:some hi)
+                    match (hex-char->nibble c1)
+                      (:none)
+                        Result :err $ &str:concat "|hex-decode: invalid hex character: " c1
+                      (:some lo)
+                        recur s (&+ i 2) n $ append acc $ &+ (&* hi 16) lo
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (List Number)
+            -> $ Result (List Number) String
+          :tags $ #{} :internal
+        'hex-encode $ %{} 'CodeEntry
+          :doc "|Encode a UTF-8 String into a lowercase hexadecimal string (RFC 4648 base16)."
+          :code $ quote $ defn hex-encode (s)
+            hex-encode-bytes $ string->utf8-bytes s
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4648-vectors)
+            :code $ quote $ do
+              assert= | $ calcit.std.encoding/hex-encode |
+              assert= |66 $ calcit.std.encoding/hex-encode |f
+              assert= |666f $ calcit.std.encoding/hex-encode |fo
+              assert= |666f6f $ calcit.std.encoding/hex-encode |foo
+              assert= |666f6f626172 $ calcit.std.encoding/hex-encode |foobar
+              assert= |000aff $ calcit.std.encoding/hex-encode-bytes $ [] 0 10 255
+            :tags $ #{} :unit
+        'hex-encode-bytes $ %{} 'CodeEntry
+          :doc "|Encode a list of bytes (0..255) into a lowercase hexadecimal string (RFC 4648 base16)."
+          :code $ quote $ defn hex-encode-bytes (bs)
+            bytes->hex bs 0 (&list:count bs) |
+          :examples $ []
+          :schema $ quote $ Fn (List Number) (-> String)
+        'hex-nibble-upper $ %{} 'CodeEntry
+          :doc "|Internal helper formatting a 4-bit nibble 0..15 as uppercase hex."
+          :code $ quote $ defn hex-nibble-upper (n)
+            &str:slice |0123456789ABCDEF n $ &+ n 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
+        'url-decode $ %{} 'CodeEntry
+          :doc "|Decode an RFC 3986 percent-encoded string into a strict UTF-8 String."
+          :code $ quote $ defn url-decode (s)
+            match
+              url-decode-loop s 0 (&str:count s) ([])
+              (:err e) (Result :err e)
+              (:ok bs) (utf8-bytes->string bs)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc3986-roundtrip)
+            :code $ quote $ do
+              assert= (Result :ok "|hello world!") (calcit.std.encoding/url-decode |hello%20world%21)
+              assert= (Result :ok |a/b?c=d&e=f) (calcit.std.encoding/url-decode |a%2fb%3Fc%3Dd%26e%3Df)
+              assert= (Result :ok "|中文") (calcit.std.encoding/url-decode |%E4%B8%AD%E6%96%87)
+              assert-detect identity $ .err? $ calcit.std.encoding/url-decode |bad%2
+              assert-detect identity $ .err? $ calcit.std.encoding/url-decode |bad%ZZ
+            :tags $ #{} :unit
+        'url-decode-loop $ %{} 'CodeEntry (:doc "|Internal RFC 3986 percent-decoding loop.")
+          :code $ quote $ defn url-decode-loop (s i n acc)
+            if (&>= i n) (Result :ok acc)
+              let
+                  ch $ &str:slice s i $ &+ i 1
+                if (&= ch |%)
+                  if
+                    &>= (&+ i 2) n
+                    Result :err "|url-decode: incomplete percent-escape"
+                    match
+                      hex-char->nibble $ &str:slice s (&+ i 1) (&+ i 2)
+                      (:none) (Result :err "|url-decode: invalid hex escape")
+                      (:some hi)
+                        match
+                          hex-char->nibble $ &str:slice s (&+ i 2) (&+ i 3)
+                          (:none) (Result :err "|url-decode: invalid hex escape")
+                          (:some lo)
+                            recur s (&+ i 3) n $ append acc $ &+ (&* hi 16) lo
+                  let
+                      ch-bytes $ string->utf8-bytes ch
+                      next-acc $ foldl ch-bytes acc $ fn (cur b) (append cur b)
+                    recur s (&+ i 1) n next-acc
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (List Number)
+            -> $ Result (List Number) String
+          :tags $ #{} :internal
+        'url-encode $ %{} 'CodeEntry
+          :doc "|Percent-encode a UTF-8 String according to RFC 3986 (leaving A-Z a-z 0-9 - . _ ~ unescaped)."
+          :code $ quote $ defn url-encode (s)
+            let
+                bs $ string->utf8-bytes s
+                n $ &list:count bs
+              loop
+                  i 0
+                  out |
+                if (&>= i n) out $ let
+                    b $ byte-at bs i
+                    piece $ if (url-unreserved? b) (char-from-code b)
+                      &str:concat |% $ &str:concat
+                        hex-nibble-upper $ bit-and (bit-shr b 4) 15
+                        hex-nibble-upper $ bit-and b 15
+                  recur (&+ i 1) (&str:concat out piece)
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc3986-vectors)
+            :code $ quote $ do
+              assert= |hello-world_1.0~test $ calcit.std.encoding/url-encode |hello-world_1.0~test
+              assert= |hello%20world%21 $ calcit.std.encoding/url-encode "|hello world!"
+              assert= |a%2Fb%3Fc%3Dd%26e%3Df $ calcit.std.encoding/url-encode |a/b?c=d&e=f
+              assert= |%E4%B8%AD%E6%96%87 $ calcit.std.encoding/url-encode "|中文"
+            :tags $ #{} :unit
+        'url-unreserved? $ %{} 'CodeEntry
+          :doc "|Internal predicate for RFC 3986 unreserved URI bytes."
+          :code $ quote $ defn url-unreserved? (b)
+            or
+              and (&>= b 65) (&<= b 90)
+              and (&>= b 97) (&<= b 122)
+              and (&>= b 48) (&<= b 57)
+              &= b 45
+              &= b 46
+              &= b 95
+              &= b 126
+          :examples $ []
+          :schema $ quote $ Fn Number (-> Bool)
+          :tags $ #{} :internal
+        'utf8-bytes->string $ %{} 'CodeEntry
+          :doc "|Strictly decode a list of UTF-8 bytes (0..255) into a String per RFC 3629."
+          :code $ quote $ defn utf8-bytes->string (bs)
+            let
+                n $ &list:count bs
+              loop
+                  i 0
+                  out |
+                if (&>= i n) (Result :ok out)
+                  let
+                      b0 $ byte-at bs i
+                    cond
+                        &< b0 128
+                        recur (&+ i 1)
+                          &str:concat out $ char-from-code b0
+                      (and (&>= b0 194) (&<= b0 223))
+                        if
+                          &>= (&+ i 1) n
+                          Result :err "|invalid UTF-8: truncated 2-byte sequence"
+                          let
+                              b1 $ byte-at bs $ &+ i 1
+                            if
+                              not= (bit-and b1 192) 128
+                              Result :err "|invalid UTF-8: bad continuation byte"
+                              let
+                                  cp $ bit-or
+                                    bit-shl (bit-and b0 31) 6
+                                    bit-and b1 63
+                                recur (&+ i 2)
+                                  &str:concat out $ char-from-code cp
+                      (and (&>= b0 224) (&<= b0 239))
+                        if
+                          &>= (&+ i 2) n
+                          Result :err "|invalid UTF-8: truncated 3-byte sequence"
+                          let
+                              b1 $ byte-at bs $ &+ i 1
+                              b2 $ byte-at bs $ &+ i 2
+                            if
+                              or
+                                not= (bit-and b1 192) 128
+                                not= (bit-and b2 192) 128
+                              Result :err "|invalid UTF-8: bad continuation byte"
+                              let
+                                  cp $ bit-or
+                                    bit-shl (bit-and b0 15) 12
+                                    bit-or
+                                      bit-shl (bit-and b1 63) 6
+                                      bit-and b2 63
+                                cond
+                                    &< cp 2048
+                                    Result :err "|invalid UTF-8: overlong 3-byte encoding"
+                                  (and (&>= cp 55296) (&<= cp 57343))
+                                    Result :err "|invalid UTF-8: surrogate codepoint"
+                                  true $ recur (&+ i 3)
+                                    &str:concat out $ char-from-code cp
+                      (and (&>= b0 240) (&<= b0 244))
+                        if
+                          &>= (&+ i 3) n
+                          Result :err "|invalid UTF-8: truncated 4-byte sequence"
+                          let
+                              b1 $ byte-at bs $ &+ i 1
+                              b2 $ byte-at bs $ &+ i 2
+                              b3 $ byte-at bs $ &+ i 3
+                            if
+                              or
+                                not= (bit-and b1 192) 128
+                                not= (bit-and b2 192) 128
+                                not= (bit-and b3 192) 128
+                              Result :err "|invalid UTF-8: bad continuation byte"
+                              let
+                                  cp $ bit-or
+                                    bit-shl (bit-and b0 7) 18
+                                    bit-or
+                                      bit-shl (bit-and b1 63) 12
+                                      bit-or
+                                        bit-shl (bit-and b2 63) 6
+                                        bit-and b3 63
+                                cond
+                                    &< cp 65536
+                                    Result :err "|invalid UTF-8: overlong 4-byte encoding"
+                                  (&> cp 1114111) (Result :err "|invalid UTF-8: codepoint out of range")
+                                  true $ recur (&+ i 4)
+                                    &str:concat out $ char-from-code cp
+                      true $ Result :err "|invalid UTF-8: illegal leading byte"
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ Result String String
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns calcit.std.encoding
+          :require $ calcit.std.pure :refer $ string->utf8-bytes bytes->hex hex-nibble
     'calcit.std.fs $ %{} 'FileEntry
       :defs $ {}
         'append-file! $ %{} 'CodeEntry
@@ -1242,32 +2079,108 @@
         'join-path $ %{} 'CodeEntry
           :doc "|Join multiple path segments into a complete path, handling separators automatically. Example: (join-path ([] \"/home\" \"user\" \"documents\" \"file.txt\"))"
           :code $ quote $ defn join-path (xs)
-            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |join_path & xs
+            if (.empty? xs) (raise "|join-path expected at least one path segment")
+              let
+                  first-seg $ match (.first xs)
+                    (:some s) s
+                    (:none) |
+                  rest-segs $ &list:rest xs
+                foldl rest-segs first-seg $ fn (acc seg)
+                  cond
+                      .starts-with? seg |/
+                      , seg
+                    (&= seg |) acc
+                    (&= acc |) seg
+                    (.ends-with? acc |/) (&str:concat acc seg)
+                    true $ &str:concat (&str:concat acc |/) seg
           :examples $ [] $ quote
             join-path $ [] |/home |user |documents |file.txt
           :schema $ quote $ Fn (List String) (-> String)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-join)
-            :code $ quote $ assert= |a/b/c.txt
-              calcit.std.path/join-path $ [] |a |b |c.txt
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |checked-join)
+              :code $ quote $ assert= |a/b/c.txt
+                calcit.std.path/join-path $ [] |a |b |c.txt
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |posix-edge-cases)
+              :code $ quote $ do
+                assert= |a/b $ calcit.std.path/join-path $ [] |a |b
+                assert= |a/b $ calcit.std.path/join-path $ [] |a/ |b
+                assert= |/b/c $ calcit.std.path/join-path $ [] |a |/b |c
+                assert= |a/c $ calcit.std.path/join-path $ [] |a | |c
+                assert= |/home/user/doc.md $ calcit.std.path/join-path $ [] |/home |user |doc.md
+              :tags $ #{} :unit
+        'last-slash-index $ %{} 'CodeEntry
+          :doc "|Internal helper returning the index of the last \"/\" in a path."
+          :code $ quote $ defn last-slash-index (p)
+            let
+                n $ &str:count p
+              if (&= n 0) None $ loop
+                  idx $ &- n 1
+                cond
+                    &< idx 0
+                    , None
+                  (&= (&str:slice p idx (&+ idx 1)) |/)
+                    Some idx
+                  true $ recur $ &- idx 1
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Option Number
+          :tags $ #{} :internal
         'path-basename $ %{} 'CodeEntry
           :doc "|Get the filename part of a path (the last path component). Example: (path-basename \"/home/user/file.txt\")"
           :code $ quote $ defn path-basename (x)
-            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |path_basename x
+            let
+                trimmed $ strip-trailing-slashes x
+              if (&= trimmed |)
+                raise $ &str:concat "|cannot read basename from: " x
+                let
+                    base $ match (last-slash-index trimmed)
+                      (:none) trimmed
+                      (:some slash-idx)
+                        &str:slice trimmed (&+ slash-idx 1) (&str:count trimmed)
+                  if
+                    or (&= base |.) (&= base |..)
+                    raise $ &str:concat "|cannot read basename from: " x
+                    , base
           :examples $ [] $ quote (path-basename |/home/user/file.txt)
           :schema $ quote $ Fn String (-> String)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-basename)
-            :code $ quote $ assert= |c.txt (calcit.std.path/path-basename |a/b/c.txt)
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |checked-basename)
+              :code $ quote $ assert= |c.txt (calcit.std.path/path-basename |a/b/c.txt)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |posix-edge-cases)
+              :code $ quote $ do
+                assert= |b $ calcit.std.path/path-basename |/a/b/
+                assert= |file.txt $ calcit.std.path/path-basename |file.txt
+                assert= |c.txt $ calcit.std.path/path-basename |/a/b/c.txt
+              :tags $ #{} :unit
         'path-dirname $ %{} 'CodeEntry
           :doc "|Get the directory part of a path (excluding the last component). Example: (path-dirname \"/home/user/file.txt\")"
           :code $ quote $ defn path-dirname (x)
-            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |path_dirname x
+            let
+                trimmed $ strip-trailing-slashes x
+              if (&= trimmed |)
+                raise $ &str:concat "|cannot read dirname from: " x
+                match (last-slash-index trimmed)
+                  (:none) |
+                  (:some slash-idx)
+                    let
+                        prefix $ &str:slice trimmed 0 slash-idx
+                        clean-prefix $ strip-trailing-slashes prefix
+                      if (&= clean-prefix |) |/ clean-prefix
           :examples $ [] $ quote (path-dirname |/home/user/file.txt)
           :schema $ quote $ Fn String (-> String)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-dirname)
-            :code $ quote $ assert= |a/b (calcit.std.path/path-dirname |a/b/c.txt)
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |checked-dirname)
+              :code $ quote $ assert= |a/b (calcit.std.path/path-dirname |a/b/c.txt)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |posix-edge-cases)
+              :code $ quote $ do
+                assert= |/ $ calcit.std.path/path-dirname |/file.txt
+                assert= |/a $ calcit.std.path/path-dirname |/a/b/
+                assert= | $ calcit.std.path/path-dirname |file.txt
+                assert= |a $ calcit.std.path/path-dirname |a//b
+              :tags $ #{} :unit
         'path-extname $ %{} 'CodeEntry
           :doc "|Return the file extension including the leading dot (e.g. \".txt\"), or \"\" when absent. Pure Static Core across Native, JS, and WASM."
           :code $ quote $ defn path-extname (p)
@@ -1421,11 +2334,24 @@
               assert= |.. $ calcit.std.path/path-with-ext |.. |.txt
               assert= |a/b/ $ calcit.std.path/path-with-ext |a/b/ |.txt
             :tags $ #{} :unit
+        'strip-trailing-slashes $ %{} 'CodeEntry
+          :doc "|Internal helper stripping trailing POSIX slashes from a path."
+          :code $ quote $ defn strip-trailing-slashes (p)
+            let
+                n $ &str:count p
+              if (&= n 0) | $ loop
+                  idx $ &- n 1
+                cond
+                    &< idx 0
+                    , |
+                  (&= (&str:slice p idx (&+ idx 1)) |/)
+                    recur $ &- idx 1
+                  true $ &str:slice p 0 $ &+ idx 1
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tags $ #{} :internal
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.path
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-string
     'calcit.std.process $ %{} 'FileEntry
       :defs $ {}
         'ProcessOutput $ %{} 'CodeEntry (:doc "|A streamed process output event.")
@@ -1933,43 +2859,209 @@
         :code $ quote $ ns calcit.std.pure
     'calcit.std.rand $ %{} 'FileEntry
       :defs $ {}
+        'byte->hex $ %{} 'CodeEntry
+          :doc "|Internal helper formatting a byte 0..255 as two lowercase hex digits."
+          :code $ quote $ defn byte->hex (b)
+            let
+                hi $ bit-and (bit-shr b 4) 15
+                lo $ bit-and b 15
+              &str:concat (hex-nibble hi) (hex-nibble lo)
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
+        'ensure-finite $ %{} 'CodeEntry
+          :doc "|Internal helper rejecting NaN and +/-Infinity bounds."
+          :code $ quote $ defn ensure-finite (x label)
+            if
+              integer? $ floor x
+              , x $ raise $ &str:concat label "| expected a finite number"
+          :examples $ []
+          :schema $ quote $ Fn Number String (-> Number)
+          :tags $ #{} :internal
+        'hex-char-val $ %{} 'CodeEntry
+          :doc "|Internal helper decoding a single hexadecimal character to 0..15."
+          :code $ quote $ defn hex-char-val (ch)
+            let
+                code $ get-char-code ch
+              cond
+                  and (&>= code 48) (&<= code 57)
+                  &- code 48
+                (and (&>= code 97) (&<= code 102))
+                  &- code 87
+                (and (&>= code 65) (&<= code 70))
+                  &- code 55
+                true 0
+          :examples $ []
+          :schema $ quote $ Fn String (-> Number)
+          :tags $ #{} :internal
+        'hex-nibble $ %{} 'CodeEntry
+          :doc "|Internal helper formatting a 4-bit nibble 0..15 as lowercase hex."
+          :code $ quote $ defn hex-nibble (n)
+            &str:slice |0123456789abcdef n $ &+ n 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
         'nanoid! $ %{} 'CodeEntry
           :doc "|Generate a nanoid string. Size and character set are Option values; omitted values use nanoid defaults."
           :code $ quote $ defn nanoid! (size chars)
-            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |call_nanoid size chars
+            let
+                n $ match size
+                  (:none)
+                    match chars
+                      (:none) 21
+                      (:some _) (raise "|nanoid! requires size when chars is present")
+                  (:some raw-n)
+                    if
+                      and (integer? raw-n) (&>= raw-n 0) (&<= raw-n 1048576)
+                      , raw-n $ raise "|nanoid! size expected a finite non-negative integer"
+                alphabet $ match chars
+                  (:none) |_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ
+                  (:some s) s
+                alen $ &str:count alphabet
+              cond
+                  &= n 0
+                  , |
+                (&= alen 0) (raise "|nanoid! charset cannot be empty")
+                (&= alen 1)
+                  let
+                      ch $ &str:slice alphabet 0 1
+                    loop
+                        rem n
+                        acc |
+                      if (&<= rem 0) acc $ recur (&- rem 1) (&str:concat acc ch)
+                (&<= alen 256)
+                  let
+                      mask $ nanoid-mask alen
+                      step $ if
+                        &< (&* n 2) 64
+                        , 64 $ if
+                          &> (&* n 2) 4096
+                          , 4096 (&* n 2)
+                    loop
+                        out |
+                        out-len 0
+                      if (&>= out-len n) out $ let
+                          bs $ random-bytes-chunk! step
+                          blen $ &list:count bs
+                          filled $ loop
+                              i 0
+                              cur out
+                              cur-len out-len
+                            cond
+                                &>= cur-len n
+                                , cur
+                              (&>= i blen) cur
+                              true $ let
+                                  b $ match (get bs i)
+                                    (:some v) v
+                                    (:none) 0
+                                  idx $ bit-and b mask
+                                if (&< idx alen)
+                                  recur (&+ i 1)
+                                    &str:concat cur $ &str:slice alphabet idx $ &+ idx 1
+                                    &+ cur-len 1
+                                  recur (&+ i 1) cur cur-len
+                        recur filled $ &str:count filled
+                true $ loop
+                    rem n
+                    acc |
+                  if (&<= rem 0) acc $ let
+                      idx $ floor $ &* (rand-unit!) alen
+                    recur (&- rem 1)
+                      &str:concat acc $ &str:slice alphabet idx $ &+ idx 1
           :examples $ [] $ quote
             nanoid! (Some 10) None
-          :schema $ quote $ Fn (Option Number) (Option String) (-> String) (:features :js-ffi)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-length)
-            :code $ quote $ assert= 8
-              (calcit.std.rand/nanoid! (Some 8) None)
-                , .len
-            :tags $ #{} :unit
+          :schema $ quote $ Fn (Option Number) (Option String) (-> String) (:features :io)
+          :tests $ []
+            %{} 'TestEntry (:name |checked-length)
+              :code $ quote $ assert= 8
+                (calcit.std.rand/nanoid! (Some 8) None)
+                  , .len
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |non-negative) (:name |rejects-negative-size)
+              :code $ quote $ calcit.std.rand/nanoid! (Some -1) None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |non-negative) (:name |rejects-fractional-size)
+              :code $ quote $ calcit.std.rand/nanoid! (Some 2.5) None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |custom-charset)
+              :code $ quote $ do
+                assert= |aaaaa $ calcit.std.rand/nanoid! (Some 5) (Some |a)
+                assert= 21 $ &str:count $ calcit.std.rand/nanoid! None None
+                assert= | $ calcit.std.rand/nanoid! (Some 0) None
+              :tags $ #{} :unit
+        'nanoid-mask $ %{} 'CodeEntry
+          :doc "|Internal helper computing the bitmask for unbiased nanoid rejection sampling."
+          :code $ quote $ defn nanoid-mask (alphabet-len)
+            loop
+                m 1
+              if
+                &>= m $ &- alphabet-len 1
+                , m $ recur $ &+ (&* m 2) 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> Number)
+          :tags $ #{} :internal
         'rand $ %{} 'CodeEntry
           :doc "||Generate a random float. Omitted bounds use the default range; present bounds use Option<Number>, for example (rand (Option :some 10) (Option :some 100))."
           :code $ quote $ defn rand (from to)
-            decode-number $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |rand from to
+            match from
+              (:none)
+                match to
+                  (:none)
+                    &* (rand-unit!) 100
+                  (:some t)
+                    let
+                        _ $ ensure-finite t "|rand to"
+                      raise "|rand requires from when to is some"
+              (:some a)
+                let
+                    va $ ensure-finite a "|rand from"
+                  match to
+                    (:none)
+                      &* (rand-unit!) va
+                    (:some b)
+                      let
+                          vb $ ensure-finite b "|rand to"
+                        &+ va $ &* (rand-unit!) (&- vb va)
           :examples $ [] $ quote
             rand (Some 10) (Some 100)
-          :schema $ quote $ Fn (Option Number) (Option Number) (-> Number) (:features :js-ffi)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-number-range)
-            :code $ quote $ let
-                value $ calcit.std.rand/rand (Some 1) (Some 2)
-              assert= true $ and (>= value 1) (< value 2)
-            :tags $ #{} :unit
+          :schema $ quote $ Fn (Option Number) (Option Number) (-> Number) (:features :io)
+          :tests $ []
+            %{} 'TestEntry (:name |checked-number-range)
+              :code $ quote $ let
+                  value $ calcit.std.rand/rand (Some 1) (Some 2)
+                assert= true $ and (>= value 1) (< value 2)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |finite) (:name |rejects-nan)
+              :code $ quote $ calcit.std.rand/rand
+                Some $ &/ 0 0
+                , None
+              :tags $ #{} :unit
         'rand-between $ %{} 'CodeEntry (:doc "|Generate random float between from and to.")
           :code $ quote $ defn rand-between (x y)
             &+ x $ rand
               Some $ &- y x
               , None
           :examples $ [] $ quote (rand-between 10 20)
-          :schema $ quote $ Fn Number Number (-> Number)
+          :schema $ quote $ Fn Number Number (-> Number) (:features :io)
         'rand-hex-color! $ %{} 'CodeEntry
           :doc "|Generate random hexadecimal color string in format #rrggbb. Example: (rand-hex-color!)"
           :code $ quote $ defn rand-hex-color! ()
-            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |rand_hex_color
+            let
+                bs $ random-bytes-chunk! 3
+                b0 $ match (get bs 0)
+                  (:some v) v
+                  (:none) 0
+                b1 $ match (get bs 1)
+                  (:some v) v
+                  (:none) 0
+                b2 $ match (get bs 2)
+                  (:some v) v
+                  (:none) 0
+              &str:concat |# $ &str:concat (byte->hex b0)
+                &str:concat (byte->hex b1) (byte->hex b2)
           :examples $ [] $ quote (rand-hex-color!)
-          :schema $ quote $ Fn (-> String) (:features :js-ffi)
+          :schema $ quote $ Fn (-> String) (:features :io)
           :tests $ [] $ %{} 'TestEntry (:name |checked-hex-color)
             :code $ quote $ let
                 color $ calcit.std.rand/rand-hex-color!
@@ -1979,14 +3071,37 @@
         'rand-int $ %{} 'CodeEntry
           :doc "||Generate a random integer. Omitted bounds use the default range; present bounds use Option<Number>, for example (rand-int (Option :some 10) (Option :some 100))."
           :code $ quote $ defn rand-int (from to)
-            decode-number $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |rand_int from to
+            match from
+              (:none)
+                match to
+                  (:none)
+                    floor $ &* (rand-unit!) 100
+                  (:some t)
+                    let
+                        _ $ ensure-finite t "|rand-int to"
+                      raise "|rand-int requires from when to is some"
+              (:some a)
+                let
+                    va $ ensure-finite a "|rand-int from"
+                  match to
+                    (:none)
+                      floor $ &* (rand-unit!) va
+                    (:some b)
+                      let
+                          vb $ ensure-finite b "|rand-int to"
+                        floor $ &+ va $ &* (rand-unit!) (&- vb va)
           :examples $ [] $ quote
             rand-int (Some 100) None
-          :schema $ quote $ Fn (Option Number) (Option Number) (-> Number) (:features :js-ffi)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-number-range)
-            :code $ quote $ assert= 5
-              calcit.std.rand/rand-int (Some 5) (Some 6)
-            :tags $ #{} :unit
+          :schema $ quote $ Fn (Option Number) (Option Number) (-> Number) (:features :io)
+          :tests $ []
+            %{} 'TestEntry (:name |checked-number-range)
+              :code $ quote $ assert= 5
+                calcit.std.rand/rand-int (Some 5) (Some 6)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |finite) (:name |rejects-infinity)
+              :code $ quote $ calcit.std.rand/rand-int (Some 0)
+                Some $ &/ 1 0
+              :tags $ #{} :unit
         'rand-nth $ %{} 'CodeEntry
           :doc "||Randomly select one element from a list. Returns (Option :none) when the list is empty."
           :code $ quote $ defn rand-nth (xs)
@@ -1998,6 +3113,7 @@
           :schema $ quote $ Fn (List T)
             -> $ Option T
             :generics T
+            :features :io
         'rand-shift $ %{} 'CodeEntry
           :doc "|Generate random float within center ± shift range."
           :code $ quote $ defn rand-shift (x y)
@@ -2006,12 +3122,186 @@
                 Some $ &* 2 y
                 , None
           :examples $ [] $ quote (rand-shift 10 2)
-          :schema $ quote $ Fn Number Number (-> Number)
+          :schema $ quote $ Fn Number Number (-> Number) (:features :io)
+        'rand-unit! $ %{} 'CodeEntry
+          :doc "|Internal helper generating a 53-bit uniform float in [0.0, 1.0) over core secure-random-bytes."
+          :code $ quote $ defn rand-unit! ()
+            let
+                bs $ random-bytes-chunk! 7
+                b0 $ match (get bs 0)
+                  (:some v) v
+                  (:none) 0
+                b1 $ match (get bs 1)
+                  (:some v) v
+                  (:none) 0
+                b2 $ match (get bs 2)
+                  (:some v) v
+                  (:none) 0
+                b3 $ match (get bs 3)
+                  (:some v) v
+                  (:none) 0
+                b4 $ match (get bs 4)
+                  (:some v) v
+                  (:none) 0
+                b5 $ match (get bs 5)
+                  (:some v) v
+                  (:none) 0
+                b6 $ match (get bs 6)
+                  (:some v) v
+                  (:none) 0
+                u53 $ &+
+                  &*
+                    &+
+                      &*
+                        &+
+                          &*
+                            &+
+                              &*
+                                &+
+                                  &*
+                                    &+ (&* b0 256) b1
+                                    , 256
+                                  , b2
+                                , 256
+                              , b3
+                            , 256
+                          , b4
+                        , 256
+                      , b5
+                    , 32
+                  bit-shr b6 3
+              &/ u53 9007199254740992
+          :examples $ []
+          :schema $ quote $ Fn (-> Number) (:features :io)
+          :tags $ #{} :internal
+        'random-bytes-chunk! $ %{} 'CodeEntry
+          :doc "|Internal helper reading up to 65536 cryptographically secure random bytes via core secure-random-bytes."
+          :code $ quote $ defn random-bytes-chunk! (n)
+            random-bytes-loop! n $ []
+          :examples $ []
+          :schema $ quote $ Fn Number
+            -> $ List Number
+            :features :io
+          :tags $ #{} :internal
+        'random-bytes-loop! $ %{} 'CodeEntry
+          :doc "|Internal loop collecting cryptographically secure random bytes in 8-byte chunks."
+          :code $ quote $ defn random-bytes-loop! (rem acc)
+            if (&<= rem 0) acc $ let
+                chunk $ if (&> rem 8) 8 rem
+              match (secure-random-bytes chunk)
+                (:err msg) (raise msg)
+                (:ok buf)
+                  let
+                      s $ .debug buf
+                      next-acc $ loop
+                          i 0
+                          cur acc
+                        if (&>= i chunk) cur $ let
+                            off $ &+ 9 $ &* i 3
+                            hi $ hex-char-val $ &str:slice s off (&+ off 1)
+                            lo $ hex-char-val $ &str:slice s (&+ off 1) (&+ off 2)
+                          recur (&+ i 1)
+                            append cur $ &+ (&* hi 16) lo
+                    recur (&- rem chunk) next-acc
+          :examples $ []
+          :schema $ quote $ Fn Number (List Number)
+            -> $ List Number
+            :features :io
+          :tags $ #{} :internal
+        'uuid-v4! $ %{} 'CodeEntry
+          :doc "|Generate an RFC 4122 version 4 UUID string (xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx) backed by core secure-random-bytes."
+          :code $ quote $ defn uuid-v4! ()
+            let
+                bs $ random-bytes-chunk! 16
+                b0 $ match (get bs 0)
+                  (:some v) v
+                  (:none) 0
+                b1 $ match (get bs 1)
+                  (:some v) v
+                  (:none) 0
+                b2 $ match (get bs 2)
+                  (:some v) v
+                  (:none) 0
+                b3 $ match (get bs 3)
+                  (:some v) v
+                  (:none) 0
+                b4 $ match (get bs 4)
+                  (:some v) v
+                  (:none) 0
+                b5 $ match (get bs 5)
+                  (:some v) v
+                  (:none) 0
+                b6 $ bit-or
+                  bit-and
+                    match (get bs 6)
+                      (:some v) v
+                      (:none) 0
+                    , 15
+                  , 64
+                b7 $ match (get bs 7)
+                  (:some v) v
+                  (:none) 0
+                b8 $ bit-or
+                  bit-and
+                    match (get bs 8)
+                      (:some v) v
+                      (:none) 0
+                    , 63
+                  , 128
+                b9 $ match (get bs 9)
+                  (:some v) v
+                  (:none) 0
+                b10 $ match (get bs 10)
+                  (:some v) v
+                  (:none) 0
+                b11 $ match (get bs 11)
+                  (:some v) v
+                  (:none) 0
+                b12 $ match (get bs 12)
+                  (:some v) v
+                  (:none) 0
+                b13 $ match (get bs 13)
+                  (:some v) v
+                  (:none) 0
+                b14 $ match (get bs 14)
+                  (:some v) v
+                  (:none) 0
+                b15 $ match (get bs 15)
+                  (:some v) v
+                  (:none) 0
+                p1 $ &str:concat (byte->hex b0)
+                  &str:concat (byte->hex b1)
+                    &str:concat (byte->hex b2) (byte->hex b3)
+                p2 $ &str:concat (byte->hex b4) (byte->hex b5)
+                p3 $ &str:concat (byte->hex b6) (byte->hex b7)
+                p4 $ &str:concat (byte->hex b8) (byte->hex b9)
+                p5 $ &str:concat (byte->hex b10)
+                  &str:concat (byte->hex b11)
+                    &str:concat (byte->hex b12)
+                      &str:concat (byte->hex b13)
+                        &str:concat (byte->hex b14) (byte->hex b15)
+              &str:concat p1 $ &str:concat |- $ &str:concat p2
+                &str:concat |- $ &str:concat p3 $ &str:concat |-
+                  &str:concat p4 $ &str:concat |- p5
+          :examples $ []
+          :schema $ quote $ Fn (-> String) (:features :io)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc4122-format)
+            :code $ quote $ let
+                u1 $ calcit.std.rand/uuid-v4!
+                u2 $ calcit.std.rand/uuid-v4!
+                v $ &str:slice u1 14 15
+                variant $ &str:slice u1 19 20
+              assert= 36 $ &str:count u1
+              assert= |- $ &str:slice u1 8 9
+              assert= |- $ &str:slice u1 13 14
+              assert= |- $ &str:slice u1 18 19
+              assert= |- $ &str:slice u1 23 24
+              assert= |4 v
+              assert-detect identity $ or (&= variant |8) (&= variant |9) (&= variant |a) (&= variant |b)
+              assert-detect identity $ not= u1 u2
+            :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.rand
-          :require
-            calcit.std.$meta :refer $ calcit-dirname
-            calcit.std.util :refer $ get-dylib-path decode-number decode-string
     'calcit.std.test $ %{} 'FileEntry
       :defs $ {}
         'main! $ %{} 'CodeEntry (:doc |)
@@ -2035,7 +3325,7 @@
             assert= |c $ path-basename |a/b/c
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :js-ffi)
+          :schema $ quote $ Fn (-> Unit)
         'try-ctrlc! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn try-ctrlc! ()
             on-ctrl-c! $ fn () (println "|TODO handler...") &unit
@@ -2162,13 +3452,17 @@
             println "|%%%% test id"
             assert= 9 $ .len $ nanoid! (Some 9) None
             assert= |aaaaa $ nanoid! (Some 5) (Some |a)
+            let
+                u $ uuid-v4!
+              assert= 36 $ &str:count u
+              assert= |4 $ &str:slice u 14 15
             println $ rand-hex-color!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi)
+          :schema $ quote $ Fn (-> Unit) (:features :io)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns calcit.std.test.rand
-          :require $ calcit.std.rand :refer $ rand rand-int rand-shift rand-nth rand-between nanoid! rand-hex-color!
+          :require $ calcit.std.rand :refer $ rand rand-int rand-shift rand-nth rand-between nanoid! rand-hex-color! uuid-v4!
     'calcit.std.time $ %{} 'FileEntry
       :defs $ {}
         'set-interval $ %{} 'CodeEntry
@@ -2230,6 +3524,406 @@
           :require
             calcit.std.$meta :refer $ calcit-dirname
             calcit.std.util :refer $ get-dylib-path
+    'calcit.std.utc-date $ %{} 'FileEntry
+      :defs $ {}
+        'UtcDateTime $ %{} 'CodeEntry
+          :doc "|UTC calendar date and time with millisecond precision (proleptic Gregorian calendar)."
+          :code $ quote $ defstruct UtcDateTime (:year Number) (:month Number) (:day Number) (:hour Number) (:minute Number) (:second Number) (:millisecond Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'add-ms $ %{} 'CodeEntry
+          :doc "|Add delta milliseconds (positive or negative) to a UtcDateTime."
+          :code $ quote $ defn add-ms (dt delta-ms)
+            from-epoch-ms $ &+ (to-epoch-ms dt) delta-ms
+          :examples $ []
+          :schema $ quote $ Fn UtcDateTime Number (-> UtcDateTime)
+          :tests $ [] $ %{} 'TestEntry (:name |arithmetic-and-diff)
+            :code $ quote $ let
+                t0 $ calcit.std.utc-date/from-epoch-ms 1709164800000
+                t1 $ calcit.std.utc-date/add-ms t0 86400000
+                t2 $ calcit.std.utc-date/add-ms t0 -86400000
+              assert= |2024-02-29T00:00:00.000Z $ calcit.std.utc-date/format-iso8601 t0
+              assert= |2024-03-01T00:00:00.000Z $ calcit.std.utc-date/format-iso8601 t1
+              assert= |2024-02-28T00:00:00.000Z $ calcit.std.utc-date/format-iso8601 t2
+              assert= 86400000 $ calcit.std.utc-date/diff-ms t1 t0
+              assert= -86400000 $ calcit.std.utc-date/diff-ms t2 t0
+            :tags $ #{} :unit
+        'days-from-civil $ %{} 'CodeEntry
+          :doc "|Howard Hinnant days-from-civil: days since 1970-01-01 for proleptic Gregorian (year, month, day)."
+          :code $ quote $ defn days-from-civil (y m d)
+            let
+                y0 $ if (&<= m 2) (&- y 1) y
+                era $ floor $ &/ y0 400
+                yoe $ &- y0 $ &* era 400
+                mp $ if (&> m 2) (&- m 3) (&+ m 9)
+                doy $ &+
+                  floor $ &/
+                    &+ (&* 153 mp) 2
+                    , 5
+                  &- d 1
+                doe $ &-
+                  &+ (&* yoe 365)
+                    &+
+                      floor $ &/ yoe 4
+                      , doy
+                  floor $ &/ yoe 100
+              &-
+                &+ (&* era 146097) doe
+                , 719468
+          :examples $ []
+          :schema $ quote $ Fn Number Number Number (-> Number)
+          :tags $ #{} :internal
+        'days-in-month $ %{} 'CodeEntry
+          :doc "|Return the number of days in (year, month) for 1..12, or 0 for invalid month."
+          :code $ quote $ defn days-in-month (y m)
+            cond
+                or (&= m 1) (&= m 3) (&= m 5) (&= m 7) (&= m 8) (&= m 10) (&= m 12)
+                , 31
+              (or (&= m 4) (&= m 6) (&= m 9) (&= m 11))
+                , 30
+              (&= m 2)
+                if (leap-year? y) 29 28
+              true 0
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+        'diff-ms $ %{} 'CodeEntry
+          :doc "|Return signed millisecond difference (a - b) between two UtcDateTime values."
+          :code $ quote $ defn diff-ms (a b)
+            &- (to-epoch-ms a) (to-epoch-ms b)
+          :examples $ []
+          :schema $ quote $ Fn UtcDateTime UtcDateTime (-> Number)
+        'format-iso8601 $ %{} 'CodeEntry
+          :doc "|Format a UtcDateTime as an RFC 3339 / ISO-8601 UTC string (YYYY-MM-DDTHH:MM:SS.sssZ)."
+          :code $ quote $ defn format-iso8601 (dt)
+            let
+                ys $ format-year $ :year dt
+                ms $ pad-zero (:month dt) 2
+                ds $ pad-zero (:day dt) 2
+                hs $ pad-zero (:hour dt) 2
+                mins $ pad-zero (:minute dt) 2
+                secs $ pad-zero (:second dt) 2
+                mils $ pad-zero (:millisecond dt) 3
+              &str:concat ys $ &str:concat |- $ &str:concat ms
+                &str:concat |- $ &str:concat ds $ &str:concat |T
+                  &str:concat hs $ &str:concat |: $ &str:concat mins
+                    &str:concat |: $ &str:concat secs $ &str:concat |. (&str:concat mils |Z)
+          :examples $ []
+          :schema $ quote $ Fn UtcDateTime (-> String)
+        'format-year $ %{} 'CodeEntry
+          :doc "|Format a year as 4+ zero-padded digits (with leading minus for negative years)."
+          :code $ quote $ defn format-year (y)
+            if (&< y 0)
+              &str:concat |- $ pad-zero (&- 0 y) 4
+              pad-zero y 4
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
+        'from-epoch-ms $ %{} 'CodeEntry
+          :doc "|Convert Unix epoch milliseconds (negative, zero, or post-2038) to a UtcDateTime using Howard Hinnant civil-from-days."
+          :code $ quote $ defn from-epoch-ms (ms)
+            let
+                days $ floor $ &/ ms 86400000
+                rem-ms $ &- ms $ &* days 86400000
+                hour $ floor $ &/ rem-ms 3600000
+                rem-h $ &- rem-ms $ &* hour 3600000
+                minute $ floor $ &/ rem-h 60000
+                rem-m $ &- rem-h $ &* minute 60000
+                second $ floor $ &/ rem-m 1000
+                millisecond $ &- rem-m $ &* second 1000
+                z $ &+ days 719468
+                era $ floor $ &/ z 146097
+                doe $ &- z $ &* era 146097
+                yoe $ floor $ &/
+                  &-
+                    &+
+                      &- doe $ floor $ &/ doe 1460
+                      floor $ &/ doe 36524
+                    floor $ &/ doe 146096
+                  , 365
+                y0 $ &+ yoe $ &* era 400
+                doy $ &- doe $ &-
+                  &+ (&* 365 yoe)
+                    floor $ &/ yoe 4
+                  floor $ &/ yoe 100
+                mp $ floor $ &/
+                  &+ (&* 5 doy) 2
+                  , 153
+                day $ &+
+                  &- doy $ floor $ &/
+                    &+ (&* 153 mp) 2
+                    , 5
+                  , 1
+                month $ if (&< mp 10) (&+ mp 3) (&- mp 9)
+                year $ if (&<= month 2) (&+ y0 1) y0
+              UtcDateTime :year year :month month :day day :hour hour :minute minute :second second :millisecond millisecond
+          :examples $ []
+          :schema $ quote $ Fn Number (-> UtcDateTime)
+          :tests $ [] $ %{} 'TestEntry (:name |epoch-negative-and-post2038)
+            :code $ quote $ do
+              let
+                  ep0 $ calcit.std.utc-date/from-epoch-ms 0
+                assert= |1970-01-01T00:00:00.000Z $ calcit.std.utc-date/format-iso8601 ep0
+                assert= 0 $ calcit.std.utc-date/to-epoch-ms ep0
+              let
+                  neg $ calcit.std.utc-date/from-epoch-ms -1
+                assert= |1969-12-31T23:59:59.999Z $ calcit.std.utc-date/format-iso8601 neg
+                assert= -1 $ calcit.std.utc-date/to-epoch-ms neg
+              let
+                  post2038 $ calcit.std.utc-date/from-epoch-ms 2147483648000
+                assert= |2038-01-19T03:14:08.000Z $ calcit.std.utc-date/format-iso8601 post2038
+                assert= 2147483648000 $ calcit.std.utc-date/to-epoch-ms post2038
+              let
+                  y2100 $ calcit.std.utc-date/from-epoch-ms 4107542400000
+                assert= |2100-03-01T00:00:00.000Z $ calcit.std.utc-date/format-iso8601 y2100
+                assert= 4107542400000 $ calcit.std.utc-date/to-epoch-ms y2100
+            :tags $ #{} :unit
+        'leap-year? $ %{} 'CodeEntry
+          :doc "|Return true when a proleptic Gregorian year is a leap year."
+          :code $ quote $ defn leap-year? (y)
+            and
+              &= (&number:rem y 4) 0
+              or
+                not= (&number:rem y 100) 0
+                &= (&number:rem y 400) 0
+          :examples $ []
+          :schema $ quote $ Fn Number (-> Bool)
+        'now-utc! $ %{} 'CodeEntry
+          :doc "|Return the current UTC date-time via core unix-time-ms (Native, JS, and WASI Preview 1)."
+          :code $ quote $ defn now-utc! ()
+            from-epoch-ms $ unix-time-ms
+          :examples $ []
+          :schema $ quote $ Fn (-> UtcDateTime) (:features :io)
+          :tests $ [] $ %{} 'TestEntry (:name |current-utc-sanity)
+            :code $ quote $ let
+                now $ calcit.std.utc-date/now-utc!
+                iso $ calcit.std.utc-date/format-iso8601 now
+              assert-detect identity $ &>= (:year now) 2024
+              assert= 24 $ &str:count iso
+            :tags $ #{} :clock
+        'pad-zero $ %{} 'CodeEntry
+          :doc "|Left-pad a non-negative integer string with ASCII zeros to width."
+          :code $ quote $ defn pad-zero (n width)
+            let
+                s $ .to-string n
+              loop
+                  cur s
+                if
+                  &>= (&str:count cur) width
+                  , cur $ recur $ &str:concat |0 cur
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> String)
+          :tags $ #{} :internal
+        'parse-digits $ %{} 'CodeEntry
+          :doc "|Parse exactly count ASCII decimal digits starting at start."
+          :code $ quote $ defn parse-digits (s start width)
+            let
+                end $ &+ start width
+              if
+                &> end $ &str:count s
+                , None $ loop
+                    i start
+                    acc 0
+                  if (&>= i end) (Some acc)
+                    let
+                        code $ get-char-code $ &str:slice s i (&+ i 1)
+                      if
+                        and (&>= code 48) (&<= code 57)
+                        recur (&+ i 1)
+                          &+ (&* acc 10) (&- code 48)
+                        , None
+          :examples $ []
+          :schema $ quote $ Fn String Number Number
+            -> $ Option Number
+          :tags $ #{} :internal
+        'parse-frac-ms $ %{} 'CodeEntry
+          :doc "|Parse optional fractional seconds returning [millisecond, next-pos]."
+          :code $ quote $ defn parse-frac-ms (s pos n)
+            if
+              and (&< pos n)
+                &=
+                  &str:slice s pos $ &+ pos 1
+                  , |.
+              loop
+                  i $ &+ pos 1
+                  digits 0
+                  ms-acc 0
+                if (&>= i n)
+                  if (&= digits 0)
+                    Result :err "|parse-iso8601: missing fractional digits after '.'"
+                    Result :ok $ [] ms-acc i
+                  let
+                      code $ get-char-code $ &str:slice s i (&+ i 1)
+                    if
+                      and (&>= code 48) (&<= code 57)
+                      let
+                          d $ &- code 48
+                          next-ms $ cond
+                              &= digits 0
+                              &+ ms-acc $ &* d 100
+                            (&= digits 1)
+                              &+ ms-acc $ &* d 10
+                            (&= digits 2) (&+ ms-acc d)
+                            true ms-acc
+                        recur (&+ i 1) (&+ digits 1) next-ms
+                      if (&= digits 0)
+                        Result :err "|parse-iso8601: missing fractional digits after '.'"
+                        Result :ok $ [] ms-acc i
+              Result :ok $ [] 0 pos
+          :examples $ []
+          :schema $ quote $ Fn String Number Number
+            -> $ Result (List Number) String
+          :tags $ #{} :internal
+        'parse-iso8601 $ %{} 'CodeEntry
+          :doc "|Parse an RFC 3339 / ISO-8601 timestamp (Z or +/-HH:MM, optional fractional seconds) into a normalized UtcDateTime."
+          :code $ quote $ defn parse-iso8601 (s)
+            let
+                n $ &str:count s
+              if (&< n 20) (Result :err "|parse-iso8601: timestamp too short")
+                let
+                    sep1 $ &str:slice s 4 5
+                    sep2 $ &str:slice s 7 8
+                    sep-t $ &str:slice s 10 11
+                    sep3 $ &str:slice s 13 14
+                    sep4 $ &str:slice s 16 17
+                  if
+                    not $ and (&= sep1 |-) (&= sep2 |-)
+                      or (&= sep-t |T) (&= sep-t |t) (&= sep-t "| ")
+                      &= sep3 |:
+                      &= sep4 |:
+                    Result :err "|parse-iso8601: invalid date/time separators"
+                    match (parse-digits s 0 4)
+                      (:none) (Result :err "|parse-iso8601: invalid year")
+                      (:some year)
+                        match (parse-digits s 5 2)
+                          (:none) (Result :err "|parse-iso8601: invalid month")
+                          (:some month)
+                            match (parse-digits s 8 2)
+                              (:none) (Result :err "|parse-iso8601: invalid day")
+                              (:some day)
+                                match (parse-digits s 11 2)
+                                  (:none) (Result :err "|parse-iso8601: invalid hour")
+                                  (:some hour)
+                                    match (parse-digits s 14 2)
+                                      (:none) (Result :err "|parse-iso8601: invalid minute")
+                                      (:some minute)
+                                        match (parse-digits s 17 2)
+                                          (:none) (Result :err "|parse-iso8601: invalid second")
+                                          (:some second)
+                                            let
+                                                max-day $ days-in-month year month
+                                              cond
+                                                  or (&< month 1) (&> month 12)
+                                                  Result :err "|parse-iso8601: month out of range"
+                                                (or (&< day 1) (&> day max-day))
+                                                  Result :err "|parse-iso8601: day out of range"
+                                                (&> hour 23) (Result :err "|parse-iso8601: hour out of range")
+                                                (&> minute 59) (Result :err "|parse-iso8601: minute out of range")
+                                                (&> second 59) (Result :err "|parse-iso8601: second out of range")
+                                                true $ match (parse-frac-ms s 19 n)
+                                                  (:err e) (Result :err e)
+                                                  (:ok pair)
+                                                    let
+                                                        ms $ match (.get pair 0)
+                                                          (:some v) v
+                                                          (:none) 0
+                                                        tz-pos $ match (.get pair 1)
+                                                          (:some v) v
+                                                          (:none) n
+                                                      match (parse-tz-offset-ms s tz-pos n)
+                                                        (:err e) (Result :err e)
+                                                        (:ok offset-ms)
+                                                          let
+                                                              local-dt $ UtcDateTime :year year :month month :day day :hour hour :minute minute :second second :millisecond ms
+                                                            if (&= offset-ms 0) (Result :ok local-dt)
+                                                              Result :ok $ from-epoch-ms $ &- (to-epoch-ms local-dt) offset-ms
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result UtcDateTime String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc3339-and-leap-years)
+            :code $ quote $ do
+              assert= (Result :ok |2024-02-29T12:34:56.789Z)
+                match (calcit.std.utc-date/parse-iso8601 |2024-02-29T12:34:56.789Z)
+                  (:ok dt)
+                    Result :ok $ calcit.std.utc-date/format-iso8601 dt
+                  (:err e) (Result :err e)
+              assert= (Result :ok |2000-02-29T00:00:00.000Z)
+                match (calcit.std.utc-date/parse-iso8601 |2000-02-29T00:00:00Z)
+                  (:ok dt)
+                    Result :ok $ calcit.std.utc-date/format-iso8601 dt
+                  (:err e) (Result :err e)
+              assert= (Result :ok |2014-11-28T12:00:09.500Z)
+                match (calcit.std.utc-date/parse-iso8601 |2014-11-28T21:00:09.5+09:00)
+                  (:ok dt)
+                    Result :ok $ calcit.std.utc-date/format-iso8601 dt
+                  (:err e) (Result :err e)
+              assert= (Result :ok |2025-01-01T05:00:00.000Z)
+                match (calcit.std.utc-date/parse-iso8601 |2024-12-31T23:00:00-06:00)
+                  (:ok dt)
+                    Result :ok $ calcit.std.utc-date/format-iso8601 dt
+                  (:err e) (Result :err e)
+              assert-detect identity $ .err? $ calcit.std.utc-date/parse-iso8601 |2023-02-29T00:00:00Z
+              assert-detect identity $ .err? $ calcit.std.utc-date/parse-iso8601 |1900-02-29T00:00:00Z
+              assert-detect identity $ .err? $ calcit.std.utc-date/parse-iso8601 |2024-13-01T00:00:00Z
+              assert-detect identity $ .err? $ calcit.std.utc-date/parse-iso8601 |not-a-date
+            :tags $ #{} :unit
+        'parse-tz-offset-ms $ %{} 'CodeEntry
+          :doc "|Parse RFC 3339 timezone suffix (Z, z, +HH:MM, or -HH:MM) into signed milliseconds."
+          :code $ quote $ defn parse-tz-offset-ms (s pos n)
+            let
+                rem $ &- n pos
+              cond
+                  &= rem 1
+                  let
+                      ch $ &str:slice s pos $ &+ pos 1
+                    if
+                      or (&= ch |Z) (&= ch |z)
+                      Result :ok 0
+                      Result :err "|parse-iso8601: invalid timezone suffix"
+                (&= rem 6)
+                  let
+                      sign-ch $ &str:slice s pos $ &+ pos 1
+                      colon-ch $ &str:slice s (&+ pos 3) (&+ pos 4)
+                    if
+                      and
+                        or (&= sign-ch |+) (&= sign-ch |-)
+                        &= colon-ch |:
+                      match
+                        parse-digits s (&+ pos 1) 2
+                        (:none) (Result :err "|parse-iso8601: invalid timezone offset hour")
+                        (:some oh)
+                          match
+                            parse-digits s (&+ pos 4) 2
+                            (:none) (Result :err "|parse-iso8601: invalid timezone offset minute")
+                            (:some om)
+                              if
+                                or (&> oh 23) (&> om 59)
+                                Result :err "|parse-iso8601: timezone offset out of range"
+                                let
+                                    mag $ &+ (&* oh 3600000) (&* om 60000)
+                                  Result :ok $ if (&= sign-ch |+) mag $ &- 0 mag
+                      Result :err "|parse-iso8601: invalid timezone offset format"
+                true $ Result :err "|parse-iso8601: expected Z or +/-HH:MM timezone"
+          :examples $ []
+          :schema $ quote $ Fn String Number Number
+            -> $ Result Number String
+          :tags $ #{} :internal
+        'to-epoch-ms $ %{} 'CodeEntry
+          :doc "|Convert a UtcDateTime to Unix epoch milliseconds."
+          :code $ quote $ defn to-epoch-ms (dt)
+            let
+                days $ days-from-civil (:year dt) (:month dt) (:day dt)
+              &+ (&* days 86400000)
+                &+
+                  &* (:hour dt) 3600000
+                  &+
+                    &* (:minute dt) 60000
+                    &+
+                      &* (:second dt) 1000
+                      :millisecond dt
+          :examples $ []
+          :schema $ quote $ Fn UtcDateTime (-> Number)
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns calcit.std.utc-date
     'calcit.std.util $ %{} 'FileEntry
       :defs $ {}
         'decode-bool $ %{} 'CodeEntry (:doc |)

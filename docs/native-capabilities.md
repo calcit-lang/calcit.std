@@ -26,13 +26,24 @@ entry_for:
 
 ## Capability map
 
+### Portable three-backend namespaces (Native + JS + WASI/WASM, zero dylib)
+
+- `calcit.std.pure`: pure Static Core numeric helpers, UTF-8 byte encoding, deterministic hex color, and RFC 1321 MD5.
+- `calcit.std.path`: 100% pure Static Core POSIX path composition and manipulation (`join-path`, `path-dirname`, `path-basename`, `path-extname`, `path-normalize`, `path-split`, `path-is-abs?`, `path-strip-ext`, `path-with-ext`).
+- `calcit.std.cirru-edn`: pure Static Core Cirru / Cirru EDN parser and formatter.
+- `calcit.std.encoding`: pure Static Core `hex-encode`/`hex-decode`, `base64-encode`/`base64-decode`, `base64url-encode`/`base64url-decode`, `url-encode`/`url-decode`, strict RFC 3629 `utf8-bytes->string`, and byte-level `*-bytes` variants.
+- `calcit.std.crypto`: pure Static Core FIPS 180-4 `sha256`/`sha256-bytes` and RFC 4231 `hmac-sha256`/`hmac-sha256-bytes`.
+- `calcit.std.utc-date`: pure Static Core `UtcDateTime` calendar/ISO-8601 helpers (`from-epoch-ms`, `to-epoch-ms`, `format-iso8601`, `parse-iso8601`, `add-ms`, `diff-ms`, `leap-year?`, `days-in-month`) plus `now-utc!` over core `unix-time-ms`.
+- `calcit.std.rand`: pure Calcit finite-checked random numbers, `nanoid!`, `rand-hex-color!`, and RFC 4122 `uuid-v4!` backed directly by core `secure-random-bytes` (Native, JS, and WASI 0.3; no Rust dylib).
+
+### Native-only host namespaces (require `libcalcit_std` dylib)
+
 - `calcit.std.fs`: extended native filesystem operations (`append-file!` appending content plus a trailing `\n`, `check-write-file!`, `path-exists?`, `create-dir!`, `create-dir-all!`, `rename!`, `glob!`, `walk-dir` files-only, and streaming `read-file-by-line!`), plus throwing compatibility wrappers (`read-file`, `write-file!`, `read-dir`) forwarding to Calcit core `FsPath`.
 - `calcit.std.process`: structured synchronous execution (`execute-result!` returning `Result<ProcessResult, String>`, plus legacy `execute!`), cancellable streamed output (`stream!`), and Ctrl-C signal subscriptions (`on-ctrl-c!`).
 - `calcit.std.time`: cancellable timeout and interval tasks.
-- `calcit.std.date`: typed Date values, parsing, formatting, extraction, and arithmetic.
+- `calcit.std.date`: host `chrono`-backed Date values, custom strftime formatting/parsing, extraction, and arithmetic (for portable UTC/ISO-8601 timestamps, prefer `calcit.std.utc-date`).
+- `calcit.std.hash`: legacy non-cryptographic MD5 checksum (`md5` must not be used for passwords or security signatures; retained as the `calcit-bindgen` typed FFI pilot).
 - JSON 解析/序列化统一使用 Calcit core 的 `try-parse-json-as` / `format-json-as`（闭合类型往返）或 `json:parse` / `json:stringify` / `json:pretty`（`JsonValue`）；旧 `calcit.std.json` 与对应 Rust FFI 实现（`serde`/`serde_json`）均已移除。
-- `calcit.std.path`: platform-aware path composition and pure POSIX path helpers.
-- `calcit.std.rand` and `calcit.std.hash`: finite-checked random helpers and legacy non-cryptographic MD5 checksum (`md5` must not be used for passwords or security signatures).
 
 ## Typed FFI contract pilot
 
