@@ -75,21 +75,31 @@ fn extract_timestamp_ms(value: &Edn, label: &str) -> Result<f64, String> {
   }
 }
 
-fn timestamp_ms_to_i64(ms: f64, label: &str) -> Result<i64, String> {
+fn timestamp_ms_to_secs_nanos(ms: f64, label: &str) -> Result<(i64, u32), String> {
   const MAX_EXCLUSIVE_I64_F64: f64 = 9_223_372_036_854_775_808.0; // 2^63
   if !ms.is_finite() {
     return Err(format!("{label} expected a finite timestamp in milliseconds, got: {ms}"));
   }
-  let truncated = ms.trunc();
-  if truncated < i64::MIN as f64 || truncated >= MAX_EXCLUSIVE_I64_F64 {
+  let secs_f64 = (ms / 1000.0).floor();
+  if secs_f64 < i64::MIN as f64 || secs_f64 >= MAX_EXCLUSIVE_I64_F64 {
     return Err(format!("{label} timestamp out of range: {ms}"));
   }
-  Ok(truncated as i64)
+  let mut secs = secs_f64 as i64;
+  let rem_ms = ms - secs_f64 * 1000.0;
+  let mut nanos = (rem_ms * 1_000_000.0).round() as i64;
+  if nanos >= 1_000_000_000 {
+    secs = secs.checked_add(1).ok_or_else(|| format!("{label} timestamp out of range: {ms}"))?;
+    nanos -= 1_000_000_000;
+  } else if nanos < 0 {
+    secs = secs.checked_sub(1).ok_or_else(|| format!("{label} timestamp out of range: {ms}"))?;
+    nanos += 1_000_000_000;
+  }
+  Ok((secs, nanos as u32))
 }
 
 fn timestamp_ms_to_fixed_offset(ms: f64, offset: FixedOffset, label: &str) -> Result<DateTime<FixedOffset>, String> {
-  let millis = timestamp_ms_to_i64(ms, label)?;
-  match offset.timestamp_millis_opt(millis) {
+  let (secs, nanos) = timestamp_ms_to_secs_nanos(ms, label)?;
+  match offset.timestamp_opt(secs, nanos) {
     LocalResult::Single(dt) => Ok(dt),
     LocalResult::None => Err(format!("{label} timestamp out of range: {ms}")),
     LocalResult::Ambiguous(a, b) => Err(format!("{label} timestamp ambiguous: {a} {b}")),
@@ -97,8 +107,8 @@ fn timestamp_ms_to_fixed_offset(ms: f64, offset: FixedOffset, label: &str) -> Re
 }
 
 fn timestamp_ms_to_local(ms: f64, label: &str) -> Result<DateTime<Local>, String> {
-  let millis = timestamp_ms_to_i64(ms, label)?;
-  match Local.timestamp_millis_opt(millis) {
+  let (secs, nanos) = timestamp_ms_to_secs_nanos(ms, label)?;
+  match Local.timestamp_opt(secs, nanos) {
     LocalResult::Single(dt) => Ok(dt),
     LocalResult::None => Err(format!("{label} timestamp out of range: {ms}")),
     LocalResult::Ambiguous(a, b) => Err(format!("{label} timestamp ambiguous: {a} {b}")),
@@ -482,6 +492,14 @@ mod tests {
     assert_eq!(parts.0.get(&Edn::tag("hour")), Some(&Edn::Number(23.0)));
     assert_eq!(parts.0.get(&Edn::tag("minute")), Some(&Edn::Number(59.0)));
     assert_eq!(parts.0.get(&Edn::tag("second")), Some(&Edn::Number(59.0)));
+    assert_eq!(
+      format_time(vec![Edn::Number(0.5), some(Edn::str("%f"))]).unwrap(),
+      Edn::str("000500000")
+    );
+    assert_eq!(
+      format_time(vec![Edn::Number(-0.5), some(Edn::str("%Y-%m-%d %H:%M:%S.%f"))]).unwrap(),
+      Edn::str("1969-12-31 23:59:59.999500000")
+    );
   }
 
   #[test]
