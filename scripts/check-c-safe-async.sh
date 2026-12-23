@@ -29,6 +29,18 @@ run_smoke tests/ffi-async/timeout.cirru
 run_smoke tests/ffi-async/interval-cancel.cirru
 run_smoke tests/ffi-async/process-cancel.cirru
 
+structured_log="$(mktemp)"
+run_smoke tests/ffi-async/process-stream-structured.cirru > "$structured_log" 2>&1
+cat "$structured_log"
+for expected_marker in native-structured-exit-ok native-structured-timeout-ok native-structured-cancel-ok; do
+  if ! grep -Fxq "$expected_marker" "$structured_log"; then
+    rm -f "$structured_log"
+    echo "async smoke missing marker: $expected_marker" >&2
+    exit 1
+  fi
+done
+rm -f "$structured_log"
+
 ctrl_snippet="$(<tests/ffi-async/ctrl-c.cirru)"
 ctrl_log="$(mktemp)"
 trap 'rm -f "$ctrl_log"' EXIT

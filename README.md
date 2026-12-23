@@ -17,7 +17,8 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 ### Native 宿主能力命名空间（依赖 `libcalcit_std` dylib）
 
 - `calcit.std.fs`：扩展文件系统操作（`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!`、`walk-dir`、`read-file-by-line!`）及转发至 core `FsPath` 的兼容封装。
-- `calcit.std.process`：同步子进程（`execute-result!`、`execute!`）、流式输出（`stream!`）与 Ctrl-C 信号订阅（`on-ctrl-c!`）。
+- `calcit.std.process`：结构化进程契约类型（`ProcessResult`、`ProcessError`、`ProcessOptions`、`ProcessStreamEvent`、`ProcessStreamTask`、`default-process-options`、`format-process-error`）、Native 同步子进程（`run-process!`，以及兼容入口 `execute-result!`、`execute!`）、结构化流式输出（`stream-process!` 与旧 `stream!`）及 Ctrl-C 信号订阅（`on-ctrl-c!`）。
+- `calcit.std.process.js`：共享同一名义类型的 JS 进程适配器（Node.js 基于 `node:child_process` 实现 `run-process!` 与 `stream-process!`，浏览器与非 Node 运行时明确返回 `ProcessError :unsupported-backend`，不伪造进程支持）。
 - `calcit.std.time`：可取消异步定时器（`set-timeout!`、`set-interval!`）。
 - `calcit.std.date`：基于本地宿主 `chrono` 的日期格式化、解析与日历运算（无时区需求的跨后端 UTC 计算优先使用 `calcit.std.utc-date`）。
 - `calcit.std.hash`：`md5`（保留作为 `calcit-bindgen` C-safe FFI 基准契约；纯三后端场景可使用 `calcit.std.pure/md5` 或 `calcit.std.crypto/sha256`）。
@@ -70,16 +71,16 @@ bash build.sh
 
 原构建脚本使用 release/locked，并复制当前平台的库到 `dylibs`；macOS 为 `.dylib`，Linux 为 `.so`。
 
-全部 29 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
+全部 32 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
 使用 blocking protocol v1，因此回调始终在 Calcit host 线程执行，不会让 Rust
 closure 或 EDN 容器跨越 dylib 边界。timer、process output 和 Ctrl+C subscription
-使用 async protocol v1，并返回 opaque、可取消的 task capability。
+使用 async protocol v1，并返回可取消的任务控制句柄。
 
-All 29 synchronous native methods use C-safe buffer protocol v1.
+All 32 synchronous native methods use C-safe buffer protocol v1.
 `read-file-by-line!` uses blocking protocol v1, so its callback stays on the
 Calcit host thread without passing Rust closures or EDN containers across the
 dylib boundary. Timers, process output, and Ctrl+C subscriptions use async
-protocol v1 and return opaque cancellable task capabilities.
+protocol v1 and return cancellable task capabilities.
 
 `read-file-by-line!` 通过固定大小 `BufReader` 立即逐行调用 callback，不再先把
 完整文件收集到内存；峰值为 O(reader buffer + longest line)。行为与 Rust
@@ -188,7 +189,16 @@ calcit calcit.cirru test --tag filesystem --require-match
 
 部署前固定匹配的已发布 CLI，不把本地 unreleased 编译产物当正式兼容证据。
 
-同步子进程执行推荐使用结构化 `execute-result!`，返回 `Result<ProcessResult, String>`：子进程正常或非零退出均返回 `Result :ok (ProcessResult :exit-code ... :success? ... :stdout ... :stderr ...)`（进程被信号终止而无退出码时 `:exit-code` 为 `-1`），命令为空、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 输出均返回 `Result :err <message>`。旧 `execute!` 保留兼容契约，返回 `[stdout stderr]` 字符串列表并在启动失败或非 UTF-8 输出时抛错。流式 `stream!` 取消时立即向子进程发送 `Child::kill`，并在输出管道关闭后回收子进程、发送完成事件。
+结构化子进程执行与流式消费推荐使用 `run-process!` 与 `stream-process!`（Native 使用 `calcit.std.process`，Node.js / Browser JS 使用 `calcit.std.process.js`）：
+- `ProcessOptions`（配合 `default-process-options` 与 `struct-with`）统一配置 `:cwd`（`Option String`）、`:env`（`Map String String`，覆盖合并到父进程环境）、`:stdin`（`Option String`）与 `:timeout-ms`（`Option Number`）。
+- `ProcessResult` 包含 `:exit-code`（`Option Number`，进程被信号终止时为 `None`）、`:signal`（`Option String`，如 `"SIGTERM"`）、`:success?`（`Bool`）、`:stdout`（`String`）、`:stderr`（`String`）与 `:timed-out?`（`Bool`）；非零退出码或外部信号终止均返回 `Result :ok`，由调用方按 `:success?`、`:exit-code` 与 `:signal` 处理。
+- `ProcessError` 枚举区分 `:spawn-failed`、`:invalid-utf8`、`:stdin-failed`、`:timeout`、`:unsupported-backend`（浏览器等无 `node:child_process` 宿主明确返回，不伪造进程支持）与 `:cancelled`。
+- `stream-process!` 返回 `Result<ProcessStreamTask, ProcessError>`，向回调依次投递行分帧的 `ProcessStreamEvent`（`:stdout`、`:stderr`）及唯一一次终态事件（`:exit ProcessResult` 或 `:error ProcessError`），返回句柄支持 `.cancel!` 与 `.cancel-with!`。
+- 过渡兼容入口 `execute-result!`（返回 `Result<ProcessResult, String>`）、`execute!`（返回 `[stdout stderr]` 并在错误时抛错）与 `stream!`（`ProcessOutput` + `FfiTask`）继续保留。
+
+```cirru
+calcit.std.process/run-process! ([] |echo |hello) calcit.std.process/default-process-options
+```
 
 ```cirru
 calcit.std.process/execute-result! ([] |echo |hello) None
@@ -197,11 +207,13 @@ calcit.std.process/execute-result! ([] |echo |hello) None
 ```cirru.no-check
 calcit.std.process/execute! ([] |ls |-la) (Option :none)
 
-def process-task $ calcit.std.process/stream! ([] |sh |-c "|printf 'ready\\n'; exec sleep 5")
-  fn (event) (println event)
-  Option :none
-
-process-task.cancel-with! :shutdown
+let
+    res $ calcit.std.process/stream-process! ([] |sh |-c "|printf 'ready\\n'; exec sleep 5")
+      calcit.std.process/default-process-options
+      fn (event) (println event)
+  match res
+    (:ok task) (.cancel-with! task |shutdown)
+    (:err err) (eprintln $ calcit.std.process/format-process-error err)
 ```
 
 JSON 解析与序列化统一使用 Calcit core API：已知闭合类型首选 `try-parse-json-as` / `format-json-as`，开放文档使用 `json:parse` / `json:stringify` / `json:pretty`：
