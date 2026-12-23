@@ -3,7 +3,13 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |calcit.std
   :entries $ {}
+    :browser-process $ {} (:init-fn 'calcit.std.test.process-js/main!) (:mode :js) (:reload-fn 'calcit.std.test.process-js/main!) (:target :browser)
+      :feature-policy $ {} $ :dynamic :error
+      :modules $ []
     :default $ {} (:init-fn 'calcit.std.test/main!) (:mode :native) (:reload-fn 'calcit.std.test/reload!) (:target :native)
+      :modules $ []
+    :js-process $ {} (:init-fn 'calcit.std.test.process-js/main!) (:mode :js) (:reload-fn 'calcit.std.test.process-js/main!) (:target :node)
+      :feature-policy $ {} $ :dynamic :error
       :modules $ []
     :stream-process $ {} (:init-fn 'calcit.std.test.process/main!) (:mode :native) (:reload-fn 'calcit.std.test.process/main!) (:target :native)
       :modules $ []
@@ -2235,13 +2241,150 @@
         quote $ ns calcit.std.path
     'calcit.std.process $ %{} 'FileEntry
       :defs $ {}
+        'ProcessError $ %{} 'CodeEntry
+          :doc "|Structured operational error for process execution and streaming."
+          :code $ quote $ defenum ProcessError (:spawn-failed String) (:invalid-utf8 String) (:stdin-failed String) (:timeout Number) (:unsupported-backend String) (:cancelled String)
+          :schema $ quote EnumDef
+        'ProcessOptions $ %{} 'CodeEntry
+          :doc "|Configuration options for structured process execution and streaming. Empty :env inherits parent environment variables; non-empty :env overlays entries onto the inherited environment. Use default-process-options with struct-with for partial overrides."
+          :code $ quote $ defstruct ProcessOptions
+            :cwd $ Option String
+            :env $ Map String String
+            :stdin $ Option String
+            :timeout-ms $ Option Number
+          :schema $ quote StructDef
         'ProcessOutput $ %{} 'CodeEntry (:doc "|A streamed process output event.")
           :code $ quote $ defenum ProcessOutput (:stdout String) (:stderr String)
           :schema $ quote EnumDef
         'ProcessResult $ %{} 'CodeEntry
-          :doc "|Structured synchronous process execution result with exit-code (Number; -1 when terminated by signal without an exit code), success? (Bool), stdout (String), and stderr (String)."
-          :code $ quote $ defstruct ProcessResult (:exit-code Number) (:stderr String) (:stdout String) (:success? Bool)
+          :doc "|Structured process execution result with optional exit-code (None when terminated by signal), optional signal name, success?, UTF-8 stdout/stderr, and timed-out? flag."
+          :code $ quote $ defstruct ProcessResult
+            :exit-code $ Option Number
+            :signal $ Option String
+            :success? Bool
+            :stdout String
+            :stderr String
+            :timed-out? Bool false
           :schema $ quote StructDef
+          :tests $ [] $ %{} 'TestEntry (:name |defaults-and-signal-fields)
+            :code $ quote $ let
+                ok-res $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout |ok :stderr |
+                sig-res $ ProcessResult :exit-code None :signal (Some |SIGTERM) :success? false :stdout | :stderr | :timed-out? false
+              assert= (Some 0) (:exit-code ok-res)
+              assert= None $ :signal ok-res
+              assert= false $ :timed-out? ok-res
+              assert= (Some |SIGTERM) (:signal sig-res)
+              assert= None $ :exit-code sig-res
+            :tags $ #{} :portable-process :unit
+        'ProcessStreamControl $ %{} 'CodeEntry
+          :doc "|Lifecycle cancellation trait for structured process stream tasks across Native and JS backends."
+          :code $ quote $ deftrait ProcessStreamControl
+            .cancel! $ Fn Self (-> Unit) (:features :io :js-ffi :state)
+            .cancel-with! $ Fn Self String (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote Trait
+        'ProcessStreamEvent $ %{} 'CodeEntry
+          :doc "|Structured event emitted by stream-process!: zero or more :stdout/:stderr chunks followed by a single terminal :exit or :error event."
+          :code $ quote $ defenum ProcessStreamEvent (:stdout String) (:stderr String) (:exit ProcessResult) (:error ProcessError)
+          :schema $ quote EnumDef
+        'ProcessStreamTask $ %{} 'CodeEntry
+          :doc "|Cancellable handle returned by stream-process! supporting .cancel! and .cancel-with! across Native and Node.js."
+          :code $ quote $ defstruct ProcessStreamTask (:impls ProcessStreamControl)
+            :cancel-fn $ Fn String (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote StructDef
+        'ProcessStreamTaskControlImpl $ %{} 'CodeEntry
+          :doc "|ProcessStreamControl implementation for ProcessStreamTask."
+          :code $ quote $ defimpl ProcessStreamTask ProcessStreamControl
+            .cancel! $ fn (self)
+              fn-type $ Fn ProcessStreamTask (-> Unit) (:features :io :js-ffi :state)
+              (:cancel-fn self) |cancelled
+            .cancel-with! $ fn (self reason)
+              fn-type $ Fn ProcessStreamTask String (-> Unit) (:features :io :js-ffi :state)
+              (:cancel-fn self) reason
+          :schema $ quote Impl
+          :tags $ #{} :internal
+        'RawProcessRunWire $ %{} 'CodeEntry
+          :doc "|Internal wire shape decoded from native run_process."
+          :code $ quote $ defstruct RawProcessRunWire (:ok? Bool)
+            :result $ Option ProcessResult
+            :error-kind $ Option String
+            :error-message $ Option String
+            :error-timeout-ms $ Option Number
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'RawStreamEventWire $ %{} 'CodeEntry
+          :doc "|Internal wire shape decoded from native stream_process async callbacks."
+          :code $ quote $ defstruct RawStreamEventWire (:kind String) (:text String)
+            :result $ Option ProcessResult
+            :error-kind $ Option String
+            :error-timeout-ms $ Option Number
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'RawStreamPrepareWire $ %{} 'CodeEntry
+          :doc "|Internal wire shape decoded from native prepare_stream_process."
+          :code $ quote $ defstruct RawStreamPrepareWire (:ok? Bool)
+            :stream-id $ Option Number
+            :error-kind $ Option String
+            :error-message $ Option String
+            :error-timeout-ms $ Option Number
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'decode-stream-event-wire $ %{} 'CodeEntry
+          :doc "|Internal helper converting a validated RawStreamEventWire into a nominal ProcessStreamEvent."
+          :code $ quote $ defn decode-stream-event-wire (wire)
+            let
+                kind $ :kind wire
+              cond
+                  = kind |stdout
+                  ProcessStreamEvent :stdout $ :text wire
+                (= kind |stderr)
+                  ProcessStreamEvent :stderr $ :text wire
+                (= kind |exit)
+                  match (:result wire)
+                    (:some result) (ProcessStreamEvent :exit result)
+                    (:none)
+                      ProcessStreamEvent :error $ ProcessError :spawn-failed "|missing ProcessResult in exit stream event"
+                (= kind |error)
+                  ProcessStreamEvent :error $ decode-wire-error (:error-kind wire)
+                    Some $ :text wire
+                    :error-timeout-ms wire
+                true $ ProcessStreamEvent :error $ ProcessError :spawn-failed (str "|unknown stream event kind: " kind)
+          :schema $ quote $ Fn RawStreamEventWire (-> ProcessStreamEvent)
+          :tags $ #{} :internal
+        'decode-wire-error $ %{} 'CodeEntry
+          :doc "|Internal helper converting wire error fields into a nominal ProcessError."
+          :code $ quote $ defn decode-wire-error (opt-kind opt-message opt-timeout-ms)
+            let
+                kind $ .unwrap-or opt-kind |spawn-failed
+                msg $ .unwrap-or opt-message |
+              cond
+                  = kind |spawn-failed
+                  ProcessError :spawn-failed msg
+                (= kind |invalid-utf8) (ProcessError :invalid-utf8 msg)
+                (= kind |stdin-failed) (ProcessError :stdin-failed msg)
+                (= kind |timeout)
+                  ProcessError :timeout $ .unwrap-or opt-timeout-ms 0
+                (= kind |unsupported-backend) (ProcessError :unsupported-backend msg)
+                (= kind |cancelled) (ProcessError :cancelled msg)
+                true $ ProcessError :spawn-failed $ str "|unknown process error kind: " kind "| " msg
+          :schema $ quote $ Fn (Option String) (Option String) (Option Number) (-> ProcessError)
+          :tags $ #{} :internal
+        'default-process-options $ %{} 'CodeEntry
+          :doc "|Default ProcessOptions value with inherited working directory, inherited environment, closed stdin, and no timeout."
+          :code $ quote $ def default-process-options
+            ProcessOptions :cwd None :env ({}) :stdin None :timeout-ms None
+          :schema $ quote ProcessOptions
+          :tests $ [] $ %{} 'TestEntry (:name |sensible-defaults-and-override)
+            :code $ quote $ let
+                custom $ struct-with default-process-options
+                  :cwd $ Some |docs
+                  :timeout-ms $ Some 250
+              assert= None $ :cwd default-process-options
+              assert= ({}) (:env default-process-options)
+              assert= None $ :stdin default-process-options
+              assert= None $ :timeout-ms default-process-options
+              assert= (Some |docs) (:cwd custom)
+              assert= (Some 250) (:timeout-ms custom)
+            :tags $ #{} :portable-process :unit
         'execute! $ %{} 'CodeEntry
           :doc "||Execute a command from a List<String>. The optional working directory defaults to ./; pass (Option :some path) to override it. Returns [stdout stderr]."
           :code $ quote $ defn execute! (command dir)
@@ -2264,18 +2407,14 @@
                 calcit.std.process/execute! ([] |sh |-c "|printf out; printf err >&2; exit 7") None
               :tags $ #{} :unit
         'execute-result! $ %{} 'CodeEntry
-          :doc "|Execute a command from a List<String> with optional working directory (defaults to ./). Returns Result<ProcessResult, String>: non-zero exit status returns Result :ok with :success? false and :exit-code; empty command, spawn failure, or non-UTF-8 output returns Result :err."
+          :doc "|Execute a command from a List<String> with optional working directory (defaults to ./). Returns Result<ProcessResult, String>; prefer run-process! for full ProcessOptions and structured ProcessError."
           :code $ quote $ defn execute-result! (command dir)
             match
-              &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |execute_command_result (.unwrap-or dir |./) command
-              (:ok raw)
-                match (try-decode-map-as raw ProcessResult)
-                  (:ok result) (Result :ok result)
-                  (:err message)
-                    raise $ str "|FFI result decode failed: " message
-              (:err raw)
-                Result :err $ decode-string raw
-              _ $ raise "|FFI result decode failed: unexpected execute_command_result variant"
+              run-process! command $ struct-with default-process-options $ :cwd
+                Some $ .unwrap-or dir |./
+              (:ok result) (Result :ok result)
+              (:err err)
+                Result :err $ format-process-error err
           :examples $ [] $ quote
             calcit.std.process/execute-result! ([] |echo |hi) None
           :schema $ quote $ Fn (List String) (Option String)
@@ -2284,12 +2423,12 @@
           :tests $ []
             %{} 'TestEntry (:name |zero-exit-structured-result)
               :code $ quote $ assert=
-                Result :ok $ calcit.std.process/ProcessResult :exit-code 0 :success? true :stdout "|hi\n" :stderr |
+                Result :ok $ calcit.std.process/ProcessResult :exit-code (Some 0) :signal None :success? true :stdout "|hi\n" :stderr | :timed-out? false
                 calcit.std.process/execute-result! ([] |echo |hi) None
               :tags $ #{} :unit
             %{} 'TestEntry (:name |nonzero-exit-preserves-code-and-streams)
               :code $ quote $ assert=
-                Result :ok $ calcit.std.process/ProcessResult :exit-code 7 :success? false :stdout |out :stderr |err
+                Result :ok $ calcit.std.process/ProcessResult :exit-code (Some 7) :signal None :success? false :stdout |out :stderr |err :timed-out? false
                 calcit.std.process/execute-result! ([] |sh |-c "|printf out; printf err >&2; exit 7") None
               :tags $ #{} :unit
             %{} 'TestEntry (:name |custom-cwd-and-operational-errors)
@@ -2298,7 +2437,7 @@
                   empty-res $ calcit.std.process/execute-result! ([]) None
                   missing-res $ calcit.std.process/execute-result! ([] |/nonexistent-calcit-std-bin-xyz) None
                 assert=
-                  Result :ok $ calcit.std.process/ProcessResult :exit-code 0 :success? true :stdout | :stderr |
+                  Result :ok $ calcit.std.process/ProcessResult :exit-code (Some 0) :signal None :success? true :stdout | :stderr | :timed-out? false
                   , cwd-res
                 assert= true $ match empty-res
                   (:err _) true
@@ -2307,6 +2446,26 @@
                   (:err _) true
                   (:ok _) false
               :tags $ #{} :unit
+        'format-process-error $ %{} 'CodeEntry
+          :doc "|Format a structured ProcessError into a descriptive human-readable String."
+          :code $ quote $ defn format-process-error (err)
+            match err
+              (:spawn-failed msg) (str "|process spawn failed: " msg)
+              (:invalid-utf8 msg) (str "|process output is not valid UTF-8: " msg)
+              (:stdin-failed msg) (str "|process stdin write failed: " msg)
+              (:timeout ms)
+                str "|process timed out after " (to-string ms) |ms
+              (:unsupported-backend msg) (str "|unsupported process backend: " msg)
+              (:cancelled reason) (str "|process cancelled: " reason)
+          :schema $ quote $ Fn ProcessError (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-all-variants)
+            :code $ quote $ do
+              assert= "|process timed out after 50ms" $ format-process-error $ ProcessError :timeout 50
+              assert= "|process cancelled: reload" $ format-process-error $ ProcessError :cancelled |reload
+              assert= true $ .includes?
+                format-process-error $ ProcessError :unsupported-backend |browser
+                , |browser
+            :tags $ #{} :portable-process :unit
         'on-ctrl-c $ %{} 'CodeEntry
           :doc "|兼容入口，请改用 on-ctrl-c!；保留同一函数引用、callback 和取消语义。发布版消费者迁移完成前不删除。"
           :code $ quote $ def on-ctrl-c calcit.std.process/on-ctrl-c!
@@ -2342,6 +2501,110 @@
               assert= 0 @*seen
               , &unit
             :tags $ #{} :lifecycle :unit
+        'run-process! $ %{} 'CodeEntry
+          :doc "|Execute a subprocess synchronously with ProcessOptions (cwd, env overlay, stdin, timeout-ms), returning Result<ProcessResult, ProcessError>. Non-zero exit codes and signal terminations return Result :ok with :success? false; spawn failure, non-UTF-8 output, stdin failure, and timeout return Result :err."
+          :code $ quote $ defn run-process! (command options)
+            let
+                has-cwd? $ .some? $ :cwd options
+                cwd-val $ .unwrap-or (:cwd options) |
+                has-stdin? $ .some? $ :stdin options
+                stdin-val $ .unwrap-or (:stdin options) |
+                has-timeout? $ .some? $ :timeout-ms options
+                timeout-val $ .unwrap-or (:timeout-ms options) 0
+                raw $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |run_process command has-cwd? cwd-val (:env options) has-stdin? stdin-val has-timeout? timeout-val
+              match (try-decode-map-as raw RawProcessRunWire)
+                (:ok wire)
+                  if (:ok? wire)
+                    match (:result wire)
+                      (:some result) (Result :ok result)
+                      (:none)
+                        raise "|FFI result decode failed: run_process missing ProcessResult"
+                    Result :err $ decode-wire-error (:error-kind wire) (:error-message wire) (:error-timeout-ms wire)
+                (:err message)
+                  raise $ str "|FFI result decode failed: " message
+          :examples $ [] $ quote
+            calcit.std.process/run-process! ([] |echo |hello) calcit.std.process/default-process-options
+          :schema $ quote $ Fn (List String) ProcessOptions
+            -> $ Result ProcessResult ProcessError
+            :features :js-ffi
+          :tests $ []
+            %{} 'TestEntry (:name |zero-exit)
+              :code $ quote $ assert=
+                Result :ok $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout "|hello\n" :stderr | :timed-out? false
+                run-process! ([] |echo |hello) default-process-options
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |nonzero-exit-and-stdout-stderr)
+              :code $ quote $ assert=
+                Result :ok $ ProcessResult :exit-code (Some 9) :signal None :success? false :stdout |out-body :stderr |err-body :timed-out? false
+                run-process!
+                  [] |sh |-c "|printf 'out-body'; printf 'err-body' >&2; exit 9"
+                  , default-process-options
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |cwd-env-and-stdin)
+              :code $ quote $ let
+                  env-map $ {} $ |CALCIT_STD_TEST_ENV |env-ok
+                  opts $ ProcessOptions :cwd (Some |docs) :env env-map :stdin (Some |stdin-ok) :timeout-ms $ Some 2000
+                  res $ run-process!
+                    [] |sh |-c "|test -f native-capabilities.md && cat && printf ':%s' \"$CALCIT_STD_TEST_ENV\""
+                    , opts
+                assert=
+                  Result :ok $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout |stdin-ok:env-ok :stderr | :timed-out? false
+                  , res
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |timeout-returns-structured-error)
+              :code $ quote $ assert=
+                Result :err $ ProcessError :timeout 50
+                run-process! ([] |sh |-c "|exec sleep 3")
+                  struct-with default-process-options $ :timeout-ms $ Some 50
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |spawn-failed-and-invalid-utf8-and-signal)
+              :code $ quote $ let
+                  missing-bin $ run-process! ([] |/nonexistent-calcit-std-bin-xyz) default-process-options
+                  empty-cmd $ run-process! ([]) default-process-options
+                  bad-cwd $ run-process! ([] |echo |hi)
+                    struct-with default-process-options $ :cwd $ Some |/nonexistent-calcit-std-dir-xyz
+                  bad-utf8 $ run-process! ([] |sh |-c "|printf '\\377'") default-process-options
+                  sig-res $ run-process! ([] |sh |-c "|kill -TERM $$") default-process-options
+                assert= true $ match missing-bin
+                  (:err err)
+                    match err
+                      (:spawn-failed _) true
+                      _ false
+                  (:ok _) false
+                assert= true $ match empty-cmd
+                  (:err err)
+                    match err
+                      (:spawn-failed _) true
+                      _ false
+                  (:ok _) false
+                assert= true $ match bad-cwd
+                  (:err err)
+                    match err
+                      (:spawn-failed _) true
+                      _ false
+                  (:ok _) false
+                assert= true $ match bad-utf8
+                  (:err err)
+                    match err
+                      (:invalid-utf8 _) true
+                      _ false
+                  (:ok _) false
+                assert=
+                  Result :ok $ ProcessResult :exit-code None :signal (Some |SIGTERM) :success? false :stdout | :stderr | :timed-out? false
+                  , sig-res
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |stdin-failed-on-closed-pipe)
+              :code $ quote $ let
+                  big-in $ .repeat |x 300000
+                  res $ run-process! ([] |sh |-c "|exec 0<&-")
+                    ProcessOptions :cwd None :env ({}) :stdin (Some big-in) :timeout-ms $ Some 2000
+                assert= true $ match res
+                  (:err err)
+                    match err
+                      (:stdin-failed _) true
+                      _ false
+                  (:ok _) false
+              :tags $ #{} :unit
         'stream! $ %{} 'CodeEntry
           :doc "|Start a process and stream tagged stdout/stderr events to callback. Runs asynchronously."
           :code $ quote $ defn stream! (command f dir)
@@ -2356,10 +2619,801 @@
             Option String
             -> FfiTask
             :features :js-ffi
+        'stream-process! $ %{} 'CodeEntry
+          :doc "|Start a subprocess asynchronously with ProcessOptions, delivering line-framed ProcessStreamEvent (:stdout, :stderr) and a single terminal :exit or :error event to callback. Returns Result<ProcessStreamTask, ProcessError>."
+          :code $ quote $ defn stream-process! (command options f)
+            let
+                has-cwd? $ .some? $ :cwd options
+                cwd-val $ .unwrap-or (:cwd options) |
+                has-stdin? $ .some? $ :stdin options
+                stdin-val $ .unwrap-or (:stdin options) |
+                has-timeout? $ .some? $ :timeout-ms options
+                timeout-val $ .unwrap-or (:timeout-ms options) 0
+                raw-prep $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |prepare_stream_process command has-cwd? cwd-val (:env options) has-stdin? stdin-val has-timeout? timeout-val
+              match (try-decode-map-as raw-prep RawStreamPrepareWire)
+                (:ok prep)
+                  if (:ok? prep)
+                    match (:stream-id prep)
+                      (:some stream-id)
+                        let
+                            attach-res $ &try-call-dylib-edn-fn (get-dylib-path |/dylibs/libcalcit_std) |stream_process stream-id $ fn (raw-event)
+                              match (try-decode-map-as raw-event RawStreamEventWire)
+                                (:ok wire)
+                                  f $ decode-stream-event-wire wire
+                                (:err msg)
+                                  f $ ProcessStreamEvent :error $ ProcessError :spawn-failed (str "|FFI stream event decode failed: " msg)
+                          match attach-res
+                            (:ok _cap)
+                              Result :ok $ ProcessStreamTask :cancel-fn $ fn (reason)
+                                fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
+                                decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |cancel_stream_process stream-id reason
+                            (:err msg)
+                              do
+                                decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |cancel_stream_process stream-id |attach-failed
+                                Result :err $ ProcessError :spawn-failed msg
+                      (:none)
+                        raise "|FFI result decode failed: prepare_stream_process missing stream-id"
+                    Result :err $ decode-wire-error (:error-kind prep) (:error-message prep) (:error-timeout-ms prep)
+                (:err message)
+                  raise $ str "|FFI result decode failed: " message
+          :examples $ [] $ quote
+            let
+                res $ calcit.std.process/stream-process! ([] |echo |stream-ok) calcit.std.process/default-process-options $ fn (event) (println event)
+              assert= true $ .ok? res
+          :schema $ quote $ Fn (List String) ProcessOptions
+            Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+            -> $ Result ProcessStreamTask ProcessError
+            :features :io :js-ffi :state
+          :tests $ [] $ %{} 'TestEntry (:name |synchronous-spawn-failure-returns-err)
+            :code $ quote $ let
+                noop-cb $ fn (_event)
+                  fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                  , &unit
+                missing-res $ stream-process! ([] |/nonexistent-calcit-std-bin-xyz) default-process-options noop-cb
+                empty-res $ stream-process! ([]) default-process-options noop-cb
+              assert= true $ match missing-res
+                (:err err)
+                  match err
+                    (:spawn-failed _) true
+                    _ false
+                (:ok _) false
+              assert= true $ match empty-res
+                (:err err)
+                  match err
+                    (:spawn-failed _) true
+                    _ false
+                (:ok _) false
+            :tags $ #{} :unit
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.process $ :require
           calcit.std.$meta :refer $ calcit-dirname
-          calcit.std.util :refer $ get-dylib-path decode-string decode-string-list
+          calcit.std.util :refer $ get-dylib-path decode-unit decode-string-list
+    'calcit.std.process.js $ %{} 'FileEntry
+      :defs $ {}
+        'JsArgsBox $ %{} 'CodeEntry
+          :doc "|Internal descriptor converting List<String> to a native JS Array via to-js-dict."
+          :code $ quote $ defstruct JsArgsBox
+            :args $ List String
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'JsArgsCarrier $ %{} 'CodeEntry
+          :doc "|Internal host view extracting a native JS Array JsObject from JsArgsBox."
+          :code $ quote $ deftrait JsArgsCarrier (:args JsObject)
+          :ffi $ {} (:backend :js) (:kind :external-object)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'JsEmptyDict $ %{} 'CodeEntry
+          :doc "|Internal empty struct descriptor producing a plain {} JS object via to-js-dict."
+          :code $ quote $ defstruct JsEmptyDict
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'JsObjectStaticHost $ %{} 'CodeEntry (:doc "|Internal host interface for Object.assign.")
+          :code $ quote $ deftrait JsObjectStaticHost
+            .assign $ Fn JsObjectStaticHost JsObject JsObject $ -> JsObject
+          :ffi $ {} (:backend :js) (:kind :external-object)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'JsReflectHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for Reflect.get and Reflect.set."
+          :code $ quote $ deftrait JsReflectHost
+            .get $ Fn JsReflectHost JsObject String $ -> JsValue
+            .set! $ Fn JsReflectHost JsObject String String $ -> Bool
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:get |get) (:set! |set)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'JsSpawnStreamOptionsDesc $ %{} 'CodeEntry
+          :doc "|Internal descriptor for child_process.spawn options."
+          :code $ quote $ defstruct JsSpawnStreamOptionsDesc
+            :cwd $ Option String
+            :env $ Option JsObject
+            :stdio $ List String
+            :windows-hide Bool
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'JsSpawnSyncOptionsDesc $ %{} 'CodeEntry
+          :doc "|Internal descriptor for child_process.spawnSync options."
+          :code $ quote $ defstruct JsSpawnSyncOptionsDesc
+            :cwd $ Option String
+            :env $ Option JsObject
+            :input $ Option String
+            :stdio $ List String
+            :timeout $ Option Number
+            :kill-signal $ Option String
+            :max-buffer Number
+            :windows-hide Bool
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'JsTextDecodeOptsDesc $ %{} 'CodeEntry
+          :doc "|Internal descriptor for TextDecoder.prototype.decode({ stream })."
+          :code $ quote $ defstruct JsTextDecodeOptsDesc (:stream Bool)
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'JsTextDecoderHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for Web/Node TextDecoder."
+          :code $ quote $ deftrait JsTextDecoderHost
+            .decode $ Fn JsTextDecoderHost JsValue JsObject $ -> String
+            .flush $ Fn JsTextDecoderHost $ -> String
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:decode |decode) (:flush |decode)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'JsTextDecoderInitDesc $ %{} 'CodeEntry
+          :doc "|Internal descriptor for new TextDecoder('utf-8', { fatal: true })."
+          :code $ quote $ defstruct JsTextDecoderInitDesc (:fatal Bool)
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'JsTimersGlobalHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for globalThis.setTimeout and clearTimeout."
+          :code $ quote $ deftrait JsTimersGlobalHost
+            .set-timeout $ Fn JsTimersGlobalHost
+              Fn (-> Unit) (:features :io :js-ffi :state)
+              , Number $ -> JsValue
+            .clear-timeout $ Fn JsTimersGlobalHost JsValue $ -> Unit
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:clear-timeout |clearTimeout) (:set-timeout |setTimeout)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'NodeChildHandleHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for a spawned Node.js ChildProcess."
+          :code $ quote $ deftrait NodeChildHandleHost
+            .on-error $ Fn NodeChildHandleHost String
+              Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+              -> JsObject
+            .on-close $ Fn NodeChildHandleHost String
+              Fn JsValue JsValue (-> Unit) (:features :io :js-ffi :state)
+              -> JsObject
+            .kill $ Fn NodeChildHandleHost String $ -> Bool
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:on-close |on) (:on-error |on)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'NodeChildProcessHost $ %{} 'CodeEntry (:doc "|Internal host interface for node:child_process.")
+          :code $ quote $ deftrait NodeChildProcessHost
+            .spawn-sync $ Fn NodeChildProcessHost String JsObject JsObject $ -> JsValue
+            .spawn $ Fn NodeChildProcessHost String JsObject JsObject $ -> JsValue
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:spawn |spawn) (:spawn-sync |spawnSync)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'NodeEventEmitterHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for Node.js Readable stream event attachment."
+          :code $ quote $ deftrait NodeEventEmitterHost
+            .on $ Fn NodeEventEmitterHost String
+              Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+              -> JsObject
+          :ffi $ {} (:backend :js) (:kind :external-object)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'NodeHostBundle $ %{} 'CodeEntry
+          :doc "|Internal resolved Node.js process + child_process host bundle."
+          :code $ quote $ defstruct NodeHostBundle (:child-process NodeChildProcessHost) (:base-env JsObject)
+          :schema $ quote StructDef
+          :tags $ #{} :internal
+        'NodeProcessHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for globalThis.process with getBuiltinModule."
+          :code $ quote $ deftrait NodeProcessHost (:env JsObject)
+            .get-builtin-module $ Fn NodeProcessHost String $ -> JsValue
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} $ :get-builtin-module |getBuiltinModule
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'NodeWritableStdinHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for ChildProcess.stdin writable stream."
+          :code $ quote $ deftrait NodeWritableStdinHost
+            .on $ Fn NodeWritableStdinHost String
+              Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+              -> JsObject
+            .end $ Fn NodeWritableStdinHost String $ -> Unit
+          :ffi $ {} (:backend :js) (:kind :external-object)
+          :schema $ quote Trait
+          :tags $ #{} :internal
+        'build-js-args-array $ %{} 'CodeEntry
+          :doc "|Internal helper converting List<String> to a native JS Array JsObject."
+          :code $ quote $ defn build-js-args-array (xs)
+            let
+                boxed $ to-js-dict $ JsArgsBox :args xs
+                carrier $ js-cast boxed JsArgsCarrier
+              carrier :args
+          :schema $ quote $ Fn (List String) (-> JsObject) (:features :js-ffi)
+          :tags $ #{} :internal
+        'build-merged-env $ %{} 'CodeEntry
+          :doc "|Internal helper overlaying ProcessOptions :env entries onto Node process.env when non-empty."
+          :code $ quote $ defn build-merged-env (base-env env-map)
+            if (.empty? env-map) None $ let
+                obj-static $ js-cast js/Object JsObjectStaticHost
+                reflect $ js-cast js/Reflect JsReflectHost
+                target $ .assign obj-static
+                  to-js-dict $ JsEmptyDict
+                  , base-env
+                pairs $ .to-list env-map
+              foldl pairs &unit $ fn (_acc pair)
+                fn-type $ Fn Unit (Tuple String String) (-> Unit) (:features :js-ffi)
+                let[] (k v) pair $ let
+                    _ $ .set! reflect target k v
+                  , &unit
+              Some target
+          :schema $ quote $ Fn JsObject (Map String String)
+            -> $ Option JsObject
+            :features :js-ffi
+          :tags $ #{} :internal
+        'decode-js-output-buffer $ %{} 'CodeEntry
+          :doc "|Internal helper strictly decoding a Node Buffer JsValue as UTF-8, returning ProcessError :invalid-utf8 on invalid byte sequences."
+          :code $ quote $ defn decode-js-output-buffer (raw label)
+            if (js-value:nullish? raw) (Result :ok |)
+              match (js-value:as-buffer raw)
+                (:some buf)
+                  match (.to-utf8 buf)
+                    (:ok text) (Result :ok text)
+                    (:err msg)
+                      Result :err $ ProcessError :invalid-utf8 $ str "|command " label "| is not UTF-8: " msg
+                (:none)
+                  match (js-value:as-string raw)
+                    (:some text) (Result :ok text)
+                    (:none)
+                      Result :err $ ProcessError :spawn-failed $ str "|unexpected non-Buffer " label "| payload from Node spawnSync"
+          :schema $ quote $ Fn JsValue String
+            -> $ Result String ProcessError
+            :features :js-ffi
+          :tags $ #{} :internal
+        'default-process-options $ %{} 'CodeEntry
+          :doc "|Re-exported default ProcessOptions for JS callers."
+          :code $ quote $ def default-process-options proc/default-process-options
+          :schema $ quote ProcessOptions
+        'drain-complete-lines! $ %{} 'CodeEntry
+          :doc "|Internal helper emitting all newline-terminated lines from pending buffer and returning the remaining partial line."
+          :code $ quote $ defn drain-complete-lines! (pending is-stderr? emit-fn)
+            match (.split-once pending "|\n")
+              (:some pair)
+                let[] (head tail) pair $ let
+                    line $ str head "|\n"
+                    ev $ if is-stderr? (ProcessStreamEvent :stderr line) (ProcessStreamEvent :stdout line)
+                  emit-fn ev
+                  recur tail is-stderr? emit-fn
+              (:none) pending
+          :schema $ quote $ Fn String Bool
+            Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+            -> String
+            :features :io :js-ffi :state
+          :tags $ #{} :internal
+        'finite-positive-timeout? $ %{} 'CodeEntry
+          :doc "|Internal helper checking that a timeout-ms Number is finite and strictly positive."
+          :code $ quote $ defn finite-positive-timeout? (ms)
+            and (> ms 0)
+              < (- ms ms) 1
+          :schema $ quote $ Fn Number (-> Bool)
+          :tags $ #{} :internal
+        'format-process-error $ %{} 'CodeEntry
+          :doc "|Re-exported human-readable formatter for ProcessError."
+          :code $ quote $ defn format-process-error (err) (proc/format-process-error err)
+          :schema $ quote $ Fn ProcessError (-> String)
+        'resolve-node-host-from $ %{} 'CodeEntry
+          :doc "|Internal non-throwing detector resolving node:child_process from a candidate globalThis JsValue. Returns None in Browser, WebWorker, and non-Node JS runtimes without faking process capabilities."
+          :code $ quote $ defn resolve-node-host-from (raw-global)
+            match (js-value:as-object raw-global)
+              (:none) None
+              (:some global-obj)
+                let
+                    reflect $ js-cast js/Reflect JsReflectHost
+                    proc-res $ try-js $ .get reflect global-obj |process
+                  match proc-res
+                    (:err _) None
+                    (:ok raw-proc)
+                      match (js-value:as-object raw-proc)
+                        (:none) None
+                        (:some proc-obj)
+                          match (try-js-cast proc-obj NodeProcessHost)
+                            (:none) None
+                            (:some node-proc)
+                              match
+                                try-js $ .get-builtin-module node-proc |node:child_process
+                                (:err _) None
+                                (:ok raw-cp)
+                                  match (js-value:as-object raw-cp)
+                                    (:none) None
+                                    (:some cp-obj)
+                                      match (try-js-cast cp-obj NodeChildProcessHost)
+                                        (:none) None
+                                        (:some cp-host)
+                                          Some $ NodeHostBundle :child-process cp-host :base-env $ node-proc :env
+          :schema $ quote $ Fn JsValue
+            -> $ Option NodeHostBundle
+            :features :js-ffi
+          :tags $ #{} :internal
+        'run-process! $ %{} 'CodeEntry
+          :doc "|Execute a subprocess synchronously on Node.js with ProcessOptions, returning Result<ProcessResult, ProcessError>. In Browser or non-Node JS runtimes, returns Result :err (ProcessError :unsupported-backend ...) cleanly without throwing."
+          :code $ quote $ defn run-process! (command options)
+            run-process-with-global! (js-value:from js/globalThis) command options
+          :examples $ [] $ quote
+            calcit.std.process.js/run-process! ([] |echo |hello) calcit.std.process.js/default-process-options
+          :schema $ quote $ Fn (List String) ProcessOptions
+            -> $ Result ProcessResult ProcessError
+            :features :js-ffi
+          :tests $ []
+            %{} 'TestEntry (:name |browser-returns-unsupported-backend)
+              :code $ quote $ let
+                  run-check! $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :js-ffi)
+                    let
+                        fake-browser-global $ js-value:from $ to-js-dict (JsEmptyDict)
+                        res $ run-process-with-global! fake-browser-global ([] |echo |hello) default-process-options
+                      assert= true $ match res
+                        (:err err)
+                          match err
+                            (:unsupported-backend _) true
+                            _ false
+                        (:ok _) false
+                    , &unit
+                run-check!
+              :tags $ #{} :js-process :unit
+            %{} 'TestEntry (:name |zero-and-nonzero-exit-with-streams)
+              :code $ quote $ let
+                  ok-res $ run-process! ([] |echo |hello) default-process-options
+                  nz-res $ run-process! ([] |sh |-c "|printf 'out-js'; printf 'err-js' >&2; exit 7") default-process-options
+                assert=
+                  Result :ok $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout "|hello\n" :stderr | :timed-out? false
+                  , ok-res
+                assert=
+                  Result :ok $ ProcessResult :exit-code (Some 7) :signal None :success? false :stdout |out-js :stderr |err-js :timed-out? false
+                  , nz-res
+              :tags $ #{} :js-process :unit
+            %{} 'TestEntry (:name |cwd-env-and-stdin)
+              :code $ quote $ let
+                  env-map $ {} $ |CALCIT_STD_JS_PROC_ENV |js-env-ok
+                  opts $ ProcessOptions :cwd (Some |/tmp) :env env-map :stdin (Some |js-stdin) :timeout-ms $ Some 2000
+                  res $ run-process!
+                    [] |sh |-c "|cat && printf ':%s:%s' \"$CALCIT_STD_JS_PROC_ENV\" \"$(pwd)\""
+                    , opts
+                assert= true $ match res
+                  (:ok out)
+                    and
+                      = (Some 0) (:exit-code out)
+                      and (:success? out)
+                        and
+                          .starts-with? (:stdout out) |js-stdin:js-env-ok:
+                          .ends-with? (:stdout out) |/tmp
+                  (:err _) false
+              :tags $ #{} :js-process :unit
+            %{} 'TestEntry (:name |timeout-spawn-failed-invalid-utf8-and-signal)
+              :code $ quote $ let
+                  timeout-res $ run-process! ([] |sh |-c "|exec sleep 3")
+                    struct-with default-process-options $ :timeout-ms $ Some 50
+                  missing-res $ run-process! ([] |/nonexistent-calcit-js-bin-xyz) default-process-options
+                  empty-res $ run-process! ([]) default-process-options
+                  bad-cwd-res $ run-process! ([] |echo |hi)
+                    struct-with default-process-options $ :cwd $ Some |/nonexistent-calcit-js-dir-xyz
+                  bad-utf8-res $ run-process! ([] |sh |-c "|printf '\\377'") default-process-options
+                  sig-res $ run-process! ([] |sh |-c "|kill -TERM $$") default-process-options
+                assert=
+                  Result :err $ ProcessError :timeout 50
+                  , timeout-res
+                assert= true $ match missing-res
+                  (:err err)
+                    match err
+                      (:spawn-failed _) true
+                      _ false
+                  (:ok _) false
+                assert= true $ match empty-res
+                  (:err err)
+                    match err
+                      (:spawn-failed _) true
+                      _ false
+                  (:ok _) false
+                assert= true $ match bad-cwd-res
+                  (:err err)
+                    match err
+                      (:spawn-failed _) true
+                      _ false
+                  (:ok _) false
+                assert= true $ match bad-utf8-res
+                  (:err err)
+                    match err
+                      (:invalid-utf8 _) true
+                      _ false
+                  (:ok _) false
+                assert=
+                  Result :ok $ ProcessResult :exit-code None :signal (Some |SIGTERM) :success? false :stdout | :stderr | :timed-out? false
+                  , sig-res
+              :tags $ #{} :js-process :unit
+            %{} 'TestEntry (:name |stdin-failed-on-closed-pipe)
+              :code $ quote $ let
+                  big-in $ .repeat |x 300000
+                  res $ run-process! ([] |sh |-c "|exec 0<&-")
+                    ProcessOptions :cwd None :env ({}) :stdin (Some big-in) :timeout-ms $ Some 2000
+                assert= true $ match res
+                  (:err err)
+                    match err
+                      (:stdin-failed _) true
+                      _ false
+                  (:ok _) false
+              :tags $ #{} :js-process :unit
+        'run-process-with-global! $ %{} 'CodeEntry
+          :doc "|Internal testable entrypoint executing run-process! against a provided globalThis candidate."
+          :code $ quote $ defn run-process-with-global! (raw-global command options)
+            match (resolve-node-host-from raw-global)
+              (:none)
+                Result :err $ ProcessError :unsupported-backend "|process execution requires Native or Node.js child_process"
+              (:some bundle)
+                match
+                  validate-command-and-timeout command $ :timeout-ms options
+                  (:err err) (Result :err err)
+                  (:ok pair)
+                    let[] (program extra-args) pair $ let
+                        cp $ :child-process bundle
+                        js-args $ build-js-args-array extra-args
+                        merged-env $ build-merged-env (:base-env bundle) (:env options)
+                        stdio $ if
+                          .some? $ :stdin options
+                          [] |pipe |pipe |pipe
+                          [] |ignore |pipe |pipe
+                        kill-sig $ if
+                          .some? $ :timeout-ms options
+                          Some |SIGKILL
+                          , None
+                        opts-desc $ JsSpawnSyncOptionsDesc :cwd (:cwd options) :env merged-env :input (:stdin options) :stdio stdio :timeout (:timeout-ms options) :kill-signal kill-sig :max-buffer 67108864 :windows-hide true
+                        js-opts $ to-js-dict opts-desc
+                      match
+                        try-js $ .spawn-sync cp program js-args js-opts
+                        (:err msg)
+                          Result :err $ ProcessError :spawn-failed msg
+                        (:ok raw-res)
+                          match (js-value:as-object raw-res)
+                            (:none)
+                              Result :err $ ProcessError :spawn-failed "|Node spawnSync returned non-object payload"
+                            (:some res-obj)
+                              let
+                                  reflect $ js-cast js/Reflect JsReflectHost
+                                  raw-err $ .get reflect res-obj |error
+                                if
+                                  not $ js-value:nullish? raw-err
+                                  match (js-value:as-object raw-err)
+                                    (:none)
+                                      Result :err $ ProcessError :spawn-failed "|Node spawnSync failed with unknown error"
+                                    (:some err-obj)
+                                      let
+                                          code $ .unwrap-or
+                                            js-value:as-string $ .get reflect err-obj |code
+                                            , |
+                                          msg $ .unwrap-or
+                                            js-value:as-string $ .get reflect err-obj |message
+                                            , "|process execution failed"
+                                        cond
+                                            = code |ETIMEDOUT
+                                            Result :err $ ProcessError :timeout $ .unwrap-or (:timeout-ms options) 0
+                                          (= code |EPIPE)
+                                            Result :err $ ProcessError :stdin-failed msg
+                                          true $ Result :err $ ProcessError :spawn-failed msg
+                                  match
+                                    decode-js-output-buffer (.get reflect res-obj |stdout) |stdout
+                                    (:err err) (Result :err err)
+                                    (:ok stdout-text)
+                                      match
+                                        decode-js-output-buffer (.get reflect res-obj |stderr) |stderr
+                                        (:err err) (Result :err err)
+                                        (:ok stderr-text)
+                                          let
+                                              exit-code $ js-value:as-number $ .get reflect res-obj |status
+                                              signal $ js-value:as-string $ .get reflect res-obj |signal
+                                              success? $ and
+                                                = exit-code $ Some 0
+                                                .none? signal
+                                            Result :ok $ ProcessResult :exit-code exit-code :signal signal :success? success? :stdout stdout-text :stderr stderr-text :timed-out? false
+          :schema $ quote $ Fn JsValue (List String) ProcessOptions
+            -> $ Result ProcessResult ProcessError
+            :features :js-ffi
+          :tags $ #{} :internal
+        'stream-process! $ %{} 'CodeEntry
+          :doc "|Start a subprocess asynchronously on Node.js with ProcessOptions, delivering line-framed ProcessStreamEvent (:stdout, :stderr) and a single terminal :exit or :error event to callback. Returns Result :err (ProcessError :unsupported-backend ...) in Browser environments."
+          :code $ quote $ defn stream-process! (command options f)
+            stream-process-with-global! (js-value:from js/globalThis) command options f
+          :examples $ [] $ quote
+            calcit.std.process.js/stream-process! ([] |echo |hello) calcit.std.process.js/default-process-options $ fn (event) (println event)
+          :schema $ quote $ Fn (List String) ProcessOptions
+            Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+            -> $ Result ProcessStreamTask ProcessError
+            :features :io :js-ffi :state
+          :tests $ [] $ %{} 'TestEntry
+            :name |browser-and-spawn-failures-return-structured-err
+            :code $ quote $ let
+                check-stream! $ fn ()
+                  fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                  let
+                      noop-cb $ fn (_ev)
+                        fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                        , &unit
+                      fake-browser $ js-value:from $ to-js-dict (JsEmptyDict)
+                      browser-res $ stream-process-with-global! fake-browser ([] |echo |hi) default-process-options noop-cb
+                      missing-res $ stream-process! ([] |/nonexistent-calcit-js-stream-bin-xyz) default-process-options noop-cb
+                      empty-res $ stream-process! ([]) default-process-options noop-cb
+                    assert= true $ match browser-res
+                      (:err err)
+                        match err
+                          (:unsupported-backend _) true
+                          _ false
+                      (:ok _) false
+                    assert= true $ match missing-res
+                      (:err err)
+                        match err
+                          (:spawn-failed _) true
+                          _ false
+                      (:ok _) false
+                    assert= true $ match empty-res
+                      (:err err)
+                        match err
+                          (:spawn-failed _) true
+                          _ false
+                      (:ok _) false
+                  , &unit
+              check-stream!
+            :tags $ #{} :js-process :unit
+        'stream-process-with-global! $ %{} 'CodeEntry
+          :doc "|Internal testable entrypoint executing stream-process! against a provided globalThis candidate."
+          :code $ quote $ defn stream-process-with-global! (raw-global command options f)
+            match (resolve-node-host-from raw-global)
+              (:none)
+                Result :err $ ProcessError :unsupported-backend "|process streaming requires Native or Node.js child_process"
+              (:some bundle)
+                match
+                  validate-command-and-timeout command $ :timeout-ms options
+                  (:err err) (Result :err err)
+                  (:ok pair)
+                    let[] (program extra-args) pair $ let
+                        cp $ :child-process bundle
+                        reflect $ js-cast js/Reflect JsReflectHost
+                        js-args $ build-js-args-array extra-args
+                        merged-env $ build-merged-env (:base-env bundle) (:env options)
+                        stdio $ if
+                          .some? $ :stdin options
+                          [] |pipe |pipe |pipe
+                          [] |ignore |pipe |pipe
+                        opts-desc $ JsSpawnStreamOptionsDesc :cwd (:cwd options) :env merged-env :stdio stdio :windows-hide true
+                        js-opts $ to-js-dict opts-desc
+                      match
+                        try-js $ .spawn cp program js-args js-opts
+                        (:err msg)
+                          Result :err $ ProcessError :spawn-failed msg
+                        (:ok raw-child)
+                          match (js-value:as-object raw-child)
+                            (:none)
+                              Result :err $ ProcessError :spawn-failed "|Node spawn returned non-object payload"
+                            (:some child-obj)
+                              match (try-js-cast child-obj NodeChildHandleHost)
+                                (:none)
+                                  Result :err $ ProcessError :spawn-failed "|Node spawn handle missing expected ChildProcess methods"
+                                (:some child)
+                                  match
+                                    js-value:as-number $ .get reflect child-obj |pid
+                                    (:none)
+                                      do
+                                        let
+                                            _ $ .on-error child |error $ fn (_err)
+                                              fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                                              , &unit
+                                          , &unit
+                                        Result :err $ ProcessError :spawn-failed $ str "|failed to spawn `" program "|`"
+                                    (:some _pid)
+                                      let
+                                          finished-ref $ ref false
+                                          timer-ref $ ref $ assert-type None (Option JsValue)
+                                          timers-opt $ try-js-cast js/globalThis JsTimersGlobalHost
+                                          clear-timer! $ fn ()
+                                            fn-type $ Fn (-> Unit) (:features :js-ffi :state)
+                                            match (deref timer-ref)
+                                              (:some handle)
+                                                do (reset! timer-ref None)
+                                                  match timers-opt
+                                                    (:some timers) (.clear-timeout timers handle)
+                                                    (:none) &unit
+                                              (:none) &unit
+                                          finish-with! $ fn (terminal-ev)
+                                            fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                                            if (deref finished-ref) &unit $ do (reset! finished-ref true) (clear-timer!) (f terminal-ev)
+                                          fatal-init $ to-js-dict $ JsTextDecoderInitDesc :fatal true
+                                          stream-decode-opts $ to-js-dict $ JsTextDecodeOptsDesc :stream true
+                                          out-decoder $ js-cast (calcit.js/new js/TextDecoder |utf-8 fatal-init) JsTextDecoderHost
+                                          err-decoder $ js-cast (calcit.js/new js/TextDecoder |utf-8 fatal-init) JsTextDecoderHost
+                                          out-buf-ref $ ref |
+                                          err-buf-ref $ ref |
+                                        match
+                                          js-value:as-object $ .get reflect child-obj |stdout
+                                          (:some out-obj)
+                                            match (try-js-cast out-obj NodeEventEmitterHost)
+                                              (:some out-stream)
+                                                let
+                                                    _ $ .on out-stream |data $ fn (chunk)
+                                                      fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                                                      if (deref finished-ref) &unit $ match
+                                                        try-js $ .decode out-decoder chunk stream-decode-opts
+                                                        (:ok decoded)
+                                                          let
+                                                              combined $ str (deref out-buf-ref) decoded
+                                                              rest-line $ drain-complete-lines! combined false f
+                                                            reset! out-buf-ref rest-line
+                                                            , &unit
+                                                        (:err msg)
+                                                          do
+                                                            let
+                                                                _ $ .kill child |SIGKILL
+                                                              , &unit
+                                                            finish-with! $ ProcessStreamEvent :error $ ProcessError :invalid-utf8 (str "|command stdout is not UTF-8: " msg)
+                                                  , &unit
+                                              (:none) &unit
+                                          (:none) &unit
+                                        match
+                                          js-value:as-object $ .get reflect child-obj |stderr
+                                          (:some err-obj)
+                                            match (try-js-cast err-obj NodeEventEmitterHost)
+                                              (:some err-stream)
+                                                let
+                                                    _ $ .on err-stream |data $ fn (chunk)
+                                                      fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                                                      if (deref finished-ref) &unit $ match
+                                                        try-js $ .decode err-decoder chunk stream-decode-opts
+                                                        (:ok decoded)
+                                                          let
+                                                              combined $ str (deref err-buf-ref) decoded
+                                                              rest-line $ drain-complete-lines! combined true f
+                                                            reset! err-buf-ref rest-line
+                                                            , &unit
+                                                        (:err msg)
+                                                          do
+                                                            let
+                                                                _ $ .kill child |SIGKILL
+                                                              , &unit
+                                                            finish-with! $ ProcessStreamEvent :error $ ProcessError :invalid-utf8 (str "|command stderr is not UTF-8: " msg)
+                                                  , &unit
+                                              (:none) &unit
+                                          (:none) &unit
+                                        match (:stdin options)
+                                          (:some input-text)
+                                            match
+                                              js-value:as-object $ .get reflect child-obj |stdin
+                                              (:some in-obj)
+                                                match (try-js-cast in-obj NodeWritableStdinHost)
+                                                  (:some in-stream)
+                                                    do
+                                                      let
+                                                          _ $ .on in-stream |error $ fn (raw-in-err)
+                                                            fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                                                            if (deref finished-ref) &unit $ let
+                                                                msg $ match (js-value:as-object raw-in-err)
+                                                                  (:some eo)
+                                                                    .unwrap-or
+                                                                      js-value:as-string $ .get reflect eo |message
+                                                                      , "|stdin write failed"
+                                                                  (:none) "|stdin write failed"
+                                                              let
+                                                                  _ $ .kill child |SIGKILL
+                                                                , &unit
+                                                              finish-with! $ ProcessStreamEvent :error $ ProcessError :stdin-failed msg
+                                                        , &unit
+                                                      let
+                                                          _ $ try-js $ .end in-stream input-text
+                                                        , &unit
+                                                  (:none) &unit
+                                              (:none) &unit
+                                          (:none) &unit
+                                        match (:timeout-ms options)
+                                          (:some timeout-ms)
+                                            match timers-opt
+                                              (:some timers)
+                                                let
+                                                    handle $ .set-timeout timers
+                                                      fn ()
+                                                        fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                                                        if (deref finished-ref) &unit $ do
+                                                          let
+                                                              _ $ .kill child |SIGKILL
+                                                            , &unit
+                                                          finish-with! $ ProcessStreamEvent :error $ ProcessError :timeout timeout-ms
+                                                      , timeout-ms
+                                                  reset! timer-ref $ Some handle
+                                                  , &unit
+                                              (:none) &unit
+                                          (:none) &unit
+                                        let
+                                            _ $ .on-error child |error $ fn (raw-err)
+                                              fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                                              let
+                                                  msg $ match (js-value:as-object raw-err)
+                                                    (:some eo)
+                                                      .unwrap-or
+                                                        js-value:as-string $ .get reflect eo |message
+                                                        , "|stream process error"
+                                                    (:none) "|stream process error"
+                                                finish-with! $ ProcessStreamEvent :error $ ProcessError :spawn-failed msg
+                                            _ $ .on-close child |close $ fn (raw-code raw-signal)
+                                              fn-type $ Fn JsValue JsValue (-> Unit) (:features :io :js-ffi :state)
+                                              if (deref finished-ref) &unit $ match
+                                                try-js $ .flush out-decoder
+                                                (:err msg)
+                                                  finish-with! $ ProcessStreamEvent :error $ ProcessError :invalid-utf8 (str "|command stdout is not UTF-8: " msg)
+                                                (:ok out-tail)
+                                                  match
+                                                    try-js $ .flush err-decoder
+                                                    (:err msg)
+                                                      finish-with! $ ProcessStreamEvent :error $ ProcessError :invalid-utf8 (str "|command stderr is not UTF-8: " msg)
+                                                    (:ok err-tail)
+                                                      let
+                                                          final-out $ drain-complete-lines!
+                                                            str (deref out-buf-ref) out-tail
+                                                            , false f
+                                                          final-err $ drain-complete-lines!
+                                                            str (deref err-buf-ref) err-tail
+                                                            , true f
+                                                          _ $ if
+                                                            not $ .empty? final-out
+                                                            f $ ProcessStreamEvent :stdout final-out
+                                                            , &unit
+                                                          _ $ if
+                                                            not $ .empty? final-err
+                                                            f $ ProcessStreamEvent :stderr final-err
+                                                            , &unit
+                                                          exit-code $ js-value:as-number raw-code
+                                                          signal $ js-value:as-string raw-signal
+                                                          success? $ and
+                                                            = exit-code $ Some 0
+                                                            .none? signal
+                                                        finish-with! $ ProcessStreamEvent :exit $ ProcessResult :exit-code exit-code :signal signal :success? success? :stdout | :stderr | :timed-out? false
+                                          , &unit
+                                        Result :ok $ ProcessStreamTask :cancel-fn $ fn (reason)
+                                          fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
+                                          if (deref finished-ref) &unit $ do
+                                            let
+                                                _ $ .kill child |SIGKILL
+                                              , &unit
+                                            finish-with! $ ProcessStreamEvent :error $ ProcessError :cancelled reason
+          :schema $ quote $ Fn JsValue (List String) ProcessOptions
+            Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+            -> $ Result ProcessStreamTask ProcessError
+            :features :io :js-ffi :state
+          :tags $ #{} :internal
+        'validate-command-and-timeout $ %{} 'CodeEntry
+          :doc "|Internal helper validating non-empty command list and optional positive finite timeout-ms."
+          :code $ quote $ defn validate-command-and-timeout (command opt-timeout)
+            match (.get command 0)
+              (:none)
+                Result :err $ ProcessError :spawn-failed "|command list cannot be empty"
+              (:some program)
+                let
+                    extra-args $ .slice command 1 $ Some (.len command)
+                  if (.empty? program)
+                    Result :err $ ProcessError :spawn-failed "|executable name cannot be empty"
+                    match opt-timeout
+                      (:none)
+                        Result :ok $ [] program extra-args
+                      (:some ms)
+                        if (finite-positive-timeout? ms)
+                          Result :ok $ [] program extra-args
+                          Result :err $ ProcessError :spawn-failed $ str "|timeout-ms must be a positive finite number, got " (to-string ms)
+          :schema $ quote $ Fn (List String) (Option Number)
+            -> $ Result
+              Tuple String $ List String
+              , ProcessError
+          :tags $ #{} :internal
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.process.js $ :require (calcit.std.process :as proc)
+          calcit.std.process :refer $ ProcessResult ProcessError ProcessOptions ProcessStreamEvent ProcessStreamTask ProcessStreamControl
     'calcit.std.pure $ %{} 'FileEntry
       :defs $ {}
         'Md5RoundState $ %{} 'CodeEntry (:doc "|Four 32-bit MD5 digest state words")
@@ -3256,6 +4310,84 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.test.process $ :require
           calcit.std.process :refer $ stream! ProcessOutput
+    'calcit.std.test.process-js $ %{} 'FileEntry
+      :defs $ {} $ 'main!
+        %{} 'CodeEntry
+          :doc "|End-to-end Node.js verification for calcit.std.process.js synchronous and streaming process contracts."
+          :code $ quote $ defn main! ()
+            let
+                sync-res $ run-process! ([] |echo |js-entry-ok) default-process-options
+                out-events $ ref $ assert-type ([]) (List String)
+                err-events $ ref $ assert-type ([]) (List String)
+                exit-ref $ ref $ assert-type None (Option ProcessResult)
+                timeout-seen $ ref false
+                cancel-seen $ ref false
+                env-map $ {} $ |CALCIT_JS_STREAM_VAR |stream-env
+                stream-opts $ ProcessOptions :cwd (Some |docs) :env env-map :stdin (Some "|line-from-stdin\n") :timeout-ms $ Some 3000
+              assert=
+                Result :ok $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout "|js-entry-ok\n" :stderr | :timed-out? false
+                , sync-res
+              let
+                  s1 $ stream-process!
+                    [] |sh |-c "|test -f native-capabilities.md && cat && printf 'env=%s\\n' \"$CALCIT_JS_STREAM_VAR\" && printf 'err-stream\\n' >&2 && exit 3"
+                    , stream-opts $ fn (ev)
+                      fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                      match ev
+                        (:stdout line)
+                          do
+                            swap! out-events $ fn (xs) (.append xs line)
+                            , &unit
+                        (:stderr line)
+                          do
+                            swap! err-events $ fn (xs) (.append xs line)
+                            , &unit
+                        (:exit result)
+                          do
+                            reset! exit-ref $ Some result
+                            assert= ([] "|line-from-stdin\n" "|env=stream-env\n") (deref out-events)
+                            assert= ([] "|err-stream\n") (deref err-events)
+                            assert=
+                              ProcessResult :exit-code (Some 3) :signal None :success? false :stdout | :stderr | :timed-out? false
+                              , result
+                            println |js-stream-exit-verified
+                        (:error err)
+                          raise $ str "|unexpected error in s1: " $ format-process-error err
+                assert= true $ .ok? s1
+              let
+                  s2 $ stream-process! ([] |sh |-c "|exec sleep 3")
+                    struct-with default-process-options $ :timeout-ms $ Some 60
+                    fn (ev)
+                      fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                      match ev
+                        (:error err)
+                          match err
+                            (:timeout ms)
+                              do (assert= 60 ms) (reset! timeout-seen true) (println |js-stream-timeout-verified)
+                            _ $ raise "|expected :timeout error in s2"
+                        (:exit _) (raise "|unexpected :exit on timed-out stream s2")
+                        _ &unit
+                assert= true $ .ok? s2
+              let
+                  s3 $ stream-process! ([] |sh |-c "|exec sleep 5") default-process-options $ fn (ev)
+                    fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                    match ev
+                      (:error err)
+                        match err
+                          (:cancelled reason)
+                            do (assert= |manual-stop reason) (reset! cancel-seen true) (println |js-stream-cancel-verified)
+                          _ $ raise "|expected :cancelled error in s3"
+                      (:exit _) (raise "|unexpected :exit on cancelled stream s3")
+                      _ &unit
+                match s3
+                  (:ok task) (.cancel-with! task |manual-stop)
+                  (:err err)
+                    raise $ format-process-error err
+              , &unit
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test.process-js $ :require
+          calcit.std.process :refer $ ProcessResult ProcessError ProcessOptions ProcessStreamEvent ProcessStreamControl
+          calcit.std.process.js :refer $ default-process-options format-process-error run-process! stream-process!
     'calcit.std.test.rand $ %{} 'FileEntry
       :defs $ {} $ 'main!
         %{} 'CodeEntry

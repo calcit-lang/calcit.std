@@ -44,6 +44,7 @@ expected=(
   set_timeout_calcit_ffi_async_v1
   set_interval_calcit_ffi_async_v1
   stream_command_calcit_ffi_async_v1
+  stream_process_calcit_ffi_async_v1
   on_ctrl_c_calcit_ffi_async_v1
   md5_calcit_ffi_v1
   join_path_calcit_ffi_v1
@@ -51,6 +52,9 @@ expected=(
   path_basename_calcit_ffi_v1
   execute_command_calcit_ffi_v1
   execute_command_result_calcit_ffi_v1
+  run_process_calcit_ffi_v1
+  prepare_stream_process_calcit_ffi_v1
+  cancel_stream_process_calcit_ffi_v1
   rand_calcit_ffi_v1
   rand_int_calcit_ffi_v1
   call_nanoid_calcit_ffi_v1

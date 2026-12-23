@@ -28,7 +28,7 @@ export_calcit_std_ffi!(CALCIT_STD_GENERATED_FFI);
 pub use date::{add_duration, format_time, now_bang, parse_time};
 pub use fs::{append_file, glob_call, path_exists, read_dir, read_file, walk_dir, write_file};
 pub use path::join_path;
-pub use process::{execute_command, execute_command_result};
+pub use process::{cancel_stream_process, execute_command, execute_command_result, prepare_stream_process, run_process};
 pub use random::{call_nanoid, rand, rand_hex_color, rand_int};
 
 calcit_native_ffi::export_edn_buffer_method_v1!(parse_time_calcit_ffi_v1, date::parse_time);
@@ -55,6 +55,9 @@ calcit_native_ffi::export_edn_buffer_method_v1!(path_dirname_calcit_ffi_v1, path
 calcit_native_ffi::export_edn_buffer_method_v1!(path_basename_calcit_ffi_v1, path::path_basename);
 calcit_native_ffi::export_edn_buffer_method_v1!(execute_command_calcit_ffi_v1, process::execute_command);
 calcit_native_ffi::export_edn_buffer_method_v1!(execute_command_result_calcit_ffi_v1, process::execute_command_result);
+calcit_native_ffi::export_edn_buffer_method_v1!(run_process_calcit_ffi_v1, process::run_process);
+calcit_native_ffi::export_edn_buffer_method_v1!(prepare_stream_process_calcit_ffi_v1, process::prepare_stream_process);
+calcit_native_ffi::export_edn_buffer_method_v1!(cancel_stream_process_calcit_ffi_v1, process::cancel_stream_process);
 calcit_native_ffi::export_edn_buffer_method_v1!(rand_calcit_ffi_v1, random::rand);
 calcit_native_ffi::export_edn_buffer_method_v1!(rand_int_calcit_ffi_v1, random::rand_int);
 calcit_native_ffi::export_edn_buffer_method_v1!(call_nanoid_calcit_ffi_v1, random::call_nanoid);

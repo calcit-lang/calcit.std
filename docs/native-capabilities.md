@@ -39,7 +39,8 @@ entry_for:
 ### Native-only host namespaces (require `libcalcit_std` dylib)
 
 - `calcit.std.fs`: extended native filesystem operations (`append-file!` appending content plus a trailing `\n`, `check-write-file!`, `path-exists?`, `create-dir!`, `create-dir-all!`, `rename!`, `glob!`, `walk-dir` files-only, and streaming `read-file-by-line!`), plus throwing compatibility wrappers (`read-file`, `write-file!`, `read-dir`) forwarding to Calcit core `FsPath`.
-- `calcit.std.process`: structured synchronous execution (`execute-result!` returning `Result<ProcessResult, String>`, plus legacy `execute!`), cancellable streamed output (`stream!`), and Ctrl-C signal subscriptions (`on-ctrl-c!`).
+- `calcit.std.process`: shared nominal process contract (`ProcessResult`, `ProcessError`, `ProcessOptions`, `ProcessStreamEvent`, `ProcessStreamTask`, `default-process-options`, `format-process-error`), Native structured synchronous execution (`run-process!`), Native structured streaming (`stream-process!`), backwards-compatible `execute-result!` / `execute!` / `stream!`, and Ctrl-C signal subscriptions (`on-ctrl-c!`).
+- `calcit.std.process.js`: JavaScript process adapter implementing `run-process!` and `stream-process!` over Node.js `node:child_process`, while returning `Result :err (ProcessError :unsupported-backend ...)` cleanly in browser and non-Node JS environments without faking process support.
 - `calcit.std.time`: cancellable timeout and interval tasks.
 - `calcit.std.date`: host `chrono`-backed Date values, custom strftime formatting/parsing, extraction, and arithmetic (for portable UTC/ISO-8601 timestamps, prefer `calcit.std.utc-date`).
 - `calcit.std.hash`: legacy non-cryptographic MD5 checksum (`md5` must not be used for passwords or security signatures; retained as the `calcit-bindgen` typed FFI pilot).
@@ -92,15 +93,17 @@ Cancellation stops ordinary events while preserving exactly one terminal complet
 
 ## Process and signal boundary
 
-同步执行子进程优先使用 `calcit.std.process/execute-result!`，它返回 `Result<ProcessResult, String>`，显式区分进程退出码与宿主启动/解码失败：
+同步与流式子进程优先使用结构化契约 `run-process!` 与 `stream-process!`（Native 位于 `calcit.std.process`，Node.js / Browser JS 位于 `calcit.std.process.js`）：
 
 ```cirru
-calcit.std.process/execute-result! ([] |echo |ready) None
+calcit.std.process/run-process! ([] |echo |ready) calcit.std.process/default-process-options
 ```
 
-- `ProcessResult` 包含 `:exit-code`（`Number`，信号终止无退出码时为 `-1`）、`:success?`（`Bool`）、`:stdout`（`String`）和 `:stderr`（`String`）；非零退出仍返回 `Result :ok`，由调用方按 `:success?` 与 `:exit-code` 决策。
-- 空命令列表、可执行文件或工作目录不存在、以及 `stdout`/`stderr` 非 UTF-8 字节输出统一返回 `Result :err <message>`；旧 `execute!` 继续返回 `[stdout stderr]` 并在上述错误时抛错。
-- `stream!` 仅消费 UTF-8 行输出（`ProcessOutput :stdout` / `:stderr`）；调用 `.cancel!` / `.cancel-with!` 会立即对子进程执行 `Child::kill`、停止后续普通输出事件，并在输出管道关闭及回收子进程后发送单次 terminal completion。
+- `ProcessOptions`（配合 `default-process-options` 与 `struct-with`）统一携带 `:cwd`（`Option String`）、`:env`（`Map String String`，覆盖合并到父进程环境）、`:stdin`（`Option String`）和 `:timeout-ms`（`Option Number`）。
+- `ProcessResult` 包含 `:exit-code`（`Option Number`，信号终止无退出码时为 `None`）、`:signal`（`Option String`，如 `"SIGTERM"`）、`:success?`（`Bool`）、`:stdout`（`String`）、`:stderr`（`String`）和 `:timed-out?`（`Bool`）；非零退出与外部信号终止仍返回 `Result :ok`，由调用方按 `:success?`、`:exit-code` 与 `:signal` 决策。
+- `ProcessError` 显式区分 `:spawn-failed`、`:invalid-utf8`、`:stdin-failed`、`:timeout`、`:unsupported-backend`（浏览器环境不伪造进程支持，直接返回 `:unsupported-backend`）与 `:cancelled`。
+- `stream-process!` 返回 `Result<ProcessStreamTask, ProcessError>`，流式投递 UTF-8 行输出（`ProcessStreamEvent :stdout` / `:stderr`）并以单次终态事件（`:exit ProcessResult` 或 `:error ProcessError`）收尾；`.cancel!` / `.cancel-with!` 立即终止子进程并投递 `:error (ProcessError :cancelled ...)`。
+- 兼容入口 `execute-result!`（`Result<ProcessResult, String>`）、`execute!`（`[stdout stderr]`）与 `stream!`（`ProcessOutput` + `FfiTask`）保持可用。
 - `on-ctrl-c!` 复用进程级单一 `ctrlc` 信号分发器向活跃 `FfiTask` 订阅广播事件；取消单个 `FfiTask` 只注销该订阅，不会终止宿主进程。
 - 进程、操作系统信号、glob、可取消定时器生命周期、时区数据库与密码学属于宿主 capability 模块边界，不进入 Calcit core，也不得在 macro expansion 阶段执行。
 

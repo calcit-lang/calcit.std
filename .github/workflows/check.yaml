@@ -50,6 +50,8 @@ jobs:
           calcit calcit.cirru analyze weak-types --only deprecated-call --summary-only --format json
           calcit calcit.cirru analyze weak-types --only legacy-migration --summary-only --format json
           calcit calcit.cirru --check-only --ns calcit.std.fs --ns calcit.std.date --ns calcit.std.hash --ns calcit.std.path --ns calcit.std.process --ns calcit.std.rand --ns calcit.std.time --ns calcit.std.util --ns calcit.std.encoding --ns calcit.std.crypto --ns calcit.std.utc-date --format edn
+          calcit --entry js-process calcit.cirru --check-only --ns calcit.std.process.js --format edn
+          calcit --entry browser-process calcit.cirru --check-only --ns calcit.std.process.js --format edn
           calcit calcit.cirru --check-only --static-core --ns calcit.std.pure --ns calcit.std.path --ns calcit.std.cirru-edn --ns calcit.std.encoding --ns calcit.std.crypto --format edn
           mkdir -p target/ffi-interface
           calcit calcit.cirru ffi export --format json --ns calcit.std.hash > target/ffi-interface/calcit-std-hash.json
@@ -69,6 +71,8 @@ jobs:
           calcit calcit.cirru docs check-md docs/native-capabilities.md --dep ./ --failures-only
           calcit calcit.cirru analyze check-examples --ns calcit.std.fs --def read-file-by-line!
           calcit calcit.cirru analyze check-examples --ns calcit.std.process --def 'execute-result!'
+          calcit calcit.cirru analyze check-examples --ns calcit.std.process --def 'run-process!'
+          calcit calcit.cirru analyze check-examples --ns calcit.std.process --def 'stream-process!'
           calcit calcit.cirru analyze check-examples --ns calcit.std.process --def stream!
           calcit calcit.cirru analyze check-examples --ns calcit.std.process --def 'on-ctrl-c!'
           calcit calcit.cirru analyze check-examples --ns calcit.std.time --def 'set-timeout!'
@@ -88,6 +92,7 @@ jobs:
           calcit calcit.cirru test --ns calcit.std.utc-date --exclude-tag :clock --backend native,js,wasm --require-match
           calcit calcit.cirru test --ns calcit.std.utc-date --tag :clock --backend native,js --require-match
           calcit calcit.cirru test --ns calcit.std.rand --backend native,js --require-match
+          calcit calcit.cirru test --tag portable-process --backend native,js,wasm --require-match
 
       - name: Validate WASI 0.3 component build smoke
         run: |
@@ -95,10 +100,19 @@ jobs:
           calcit wasi --check-only --init-fn calcit.std.test.rand/main! calcit.cirru
           calcit wasi --init-fn calcit.std.test.rand/main! -o target/wasi-smoke/rand.wasm calcit.cirru
 
-      - name: Validate synchronous process output
+      - name: Validate synchronous and JS adapter process contracts
         run: |
           calcit calcit.cirru test calcit.std.process/execute! --require-match
           calcit calcit.cirru test 'calcit.std.process/execute-result!' --require-match
+          calcit calcit.cirru test 'calcit.std.process/run-process!' --require-match
+          calcit calcit.cirru test 'calcit.std.process/stream-process!' --require-match
+          calcit --entry js-process calcit.cirru test --ns calcit.std.process.js --backend js --require-match
+          calcit --entry js-process calcit.cirru js --emit-path target/js-process-out
+          node target/js-process-out/main.mjs > target/js-process-stream.log
+          cat target/js-process-stream.log
+          grep -Fxq js-stream-exit-verified target/js-process-stream.log
+          grep -Fxq js-stream-timeout-verified target/js-process-stream.log
+          grep -Fxq js-stream-cancel-verified target/js-process-stream.log
 
       - name: Validate lifecycle alias identity
         run: calcit calcit.cirru test --tag lifecycle --require-match
