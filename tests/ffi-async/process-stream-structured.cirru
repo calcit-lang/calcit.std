@@ -5,8 +5,8 @@ ns app.main $ :require
 let
     out-lines $ ref (assert-type ([]) (List String))
     err-lines $ ref (assert-type ([]) (List String))
-    env-map $ {} (|CALCIT_NATIVE_STREAM_ENV |native-env-ok)
-    opts $ ProcessOptions :cwd (Some |docs) :env env-map :stdin (Some "|native-stdin\n") :timeout-ms (Some 3000)
+    env-overrides $ {} (|CALCIT_NATIVE_STREAM_ENV |native-env-ok)
+    opts $ ProcessOptions :cwd (Some |docs) :env env-overrides :stdin (Some "|native-stdin\n") :timeout-ms (Some 3000)
     res1 $ stream-process!
       [] |sh |-c "|test -f native-capabilities.md && cat && printf 'env=%s\\n' \"$CALCIT_NATIVE_STREAM_ENV\" && printf 'native-err\\n' >&2 && exit 5"
       , opts

@@ -25,11 +25,11 @@ jobs:
           toolchain: stable
           components: clippy
 
-      - uses: calcit-lang/setup-calcit@v1.5.3
+      - uses: calcit-lang/setup-calcit@v1.5.4
         with:
           tools: calcit,caps
           deps-file: deps.cirru
-          caps-version: "0.2.0"
+          caps-version: "0.2.1"
 
       - name: Install the production FFI generator
         run: cargo install calcit-bindgen --version 0.1.13 --locked
@@ -40,7 +40,7 @@ jobs:
           caps --strict --ci --locked
           calcit calcit.cirru edit format
           if ! git diff --exit-code --quiet -- calcit.cirru; then
-            echo '::error file=calcit.cirru::Snapshot is not canonical. With Calcit 0.76.0, run calcit calcit.cirru edit format and inspect definitions through calcit query def.'
+            echo '::error file=calcit.cirru::Snapshot is not canonical. With Calcit 0.78.0, run calcit calcit.cirru edit format and inspect definitions through calcit query def.'
             exit 1
           fi
           calcit calcit.cirru --check-only --all-defs --include-tests --deny-migration-warnings
@@ -111,9 +111,14 @@ jobs:
           calcit --entry js-process calcit.cirru js --emit-path target/js-process-out
           node target/js-process-out/main.mjs > target/js-process-stream.log
           cat target/js-process-stream.log
+          grep -Fxq js-ctrl-c-cancel-verified target/js-process-stream.log
           grep -Fxq js-stream-exit-verified target/js-process-stream.log
           grep -Fxq js-stream-timeout-verified target/js-process-stream.log
           grep -Fxq js-stream-cancel-verified target/js-process-stream.log
+          calcit examples/script-process-demo.cirru --check-only --all-defs --include-tests --deny-migration-warnings
+          calcit --script examples/script-process-demo.cirru --target ci-smoke > target/script-process-demo.edn
+          cat target/script-process-demo.edn
+          grep -Fq '(:child-stdout |demo=0.78.0)' target/script-process-demo.edn
 
       - name: Validate lifecycle alias identity
         run: calcit calcit.cirru test --tag lifecycle --require-match
