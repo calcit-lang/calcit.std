@@ -602,8 +602,12 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |rejects-invalid-cirru-edn)
               :code $ quote $ do
-                assert= true $ result:err? $ calcit.std.cirru-edn/parse-cirru-edn-doc "|\"unclosed"
-                assert= true $ result:err? $ calcit.std.cirru-edn/parse-cirru-edn-doc |
+                assert= true $
+                  calcit.std.cirru-edn/parse-cirru-edn-doc "|\"unclosed"
+                  , .err?
+                assert= true $
+                  calcit.std.cirru-edn/parse-cirru-edn-doc |
+                  , .err?
               :tags $ #{} :unit
         'pop-paren-frame $ %{} 'CodeEntry
           :doc "|Close dollar frames until matching open-paren frame at same depth"
