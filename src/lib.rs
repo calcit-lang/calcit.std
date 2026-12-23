@@ -25,8 +25,11 @@ impl CalcitStdFfi for CalcitStdGeneratedFfi {
 static CALCIT_STD_GENERATED_FFI: CalcitStdGeneratedFfi = CalcitStdGeneratedFfi;
 export_calcit_std_ffi!(CALCIT_STD_GENERATED_FFI);
 
-pub use date::{add_duration, format_time, now_bang, parse_time};
-pub use fs::{append_file, glob_call, path_exists, read_dir, read_file, walk_dir, write_file};
+pub use date::{
+  add_duration, extract_time_local, extract_time_offset, format_time, format_time_local, format_time_offset, from_ymd_offset,
+  from_ywd_offset, now_bang, parse_time,
+};
+pub use fs::{append_file, append_line, append_text, glob_call, path_exists, read_dir, read_file, walk_dir, write_file};
 pub use path::join_path;
 pub use process::{cancel_stream_process, execute_command, execute_command_result, prepare_stream_process, run_process};
 pub use random::{call_nanoid, rand, rand_hex_color, rand_int};
@@ -35,13 +38,21 @@ calcit_native_ffi::export_edn_buffer_method_v1!(parse_time_calcit_ffi_v1, date::
 calcit_native_ffi::export_edn_buffer_method_v1!(now_bang_calcit_ffi_v1, date::now_bang);
 calcit_native_ffi::export_edn_buffer_method_v1!(get_timestamp_calcit_ffi_v1, date::get_timestamp);
 calcit_native_ffi::export_edn_buffer_method_v1!(format_time_calcit_ffi_v1, date::format_time);
+calcit_native_ffi::export_edn_buffer_method_v1!(format_time_offset_calcit_ffi_v1, date::format_time_offset);
+calcit_native_ffi::export_edn_buffer_method_v1!(format_time_local_calcit_ffi_v1, date::format_time_local);
 calcit_native_ffi::export_edn_buffer_method_v1!(extract_time_calcit_ffi_v1, date::extract_time);
+calcit_native_ffi::export_edn_buffer_method_v1!(extract_time_offset_calcit_ffi_v1, date::extract_time_offset);
+calcit_native_ffi::export_edn_buffer_method_v1!(extract_time_local_calcit_ffi_v1, date::extract_time_local);
 calcit_native_ffi::export_edn_buffer_method_v1!(from_ymd_calcit_ffi_v1, date::from_ymd);
+calcit_native_ffi::export_edn_buffer_method_v1!(from_ymd_offset_calcit_ffi_v1, date::from_ymd_offset);
 calcit_native_ffi::export_edn_buffer_method_v1!(from_ywd_calcit_ffi_v1, date::from_ywd);
+calcit_native_ffi::export_edn_buffer_method_v1!(from_ywd_offset_calcit_ffi_v1, date::from_ywd_offset);
 calcit_native_ffi::export_edn_buffer_method_v1!(add_duration_calcit_ffi_v1, date::add_duration);
 calcit_native_ffi::export_edn_buffer_method_v1!(read_file_calcit_ffi_v1, fs::read_file);
 calcit_native_ffi::export_edn_buffer_method_v1!(write_file_calcit_ffi_v1, fs::write_file);
 calcit_native_ffi::export_edn_buffer_method_v1!(append_file_calcit_ffi_v1, fs::append_file);
+calcit_native_ffi::export_edn_buffer_method_v1!(append_text_calcit_ffi_v1, fs::append_text);
+calcit_native_ffi::export_edn_buffer_method_v1!(append_line_calcit_ffi_v1, fs::append_line);
 calcit_native_ffi::export_edn_buffer_method_v1!(path_exists_calcit_ffi_v1, fs::path_exists);
 calcit_native_ffi::export_edn_buffer_method_v1!(read_dir_calcit_ffi_v1, fs::read_dir);
 calcit_native_ffi::export_edn_buffer_method_v1!(create_dir_calcit_ffi_v1, fs::create_dir);

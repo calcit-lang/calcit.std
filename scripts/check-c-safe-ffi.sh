@@ -25,13 +25,21 @@ expected=(
   now_bang_calcit_ffi_v1
   get_timestamp_calcit_ffi_v1
   format_time_calcit_ffi_v1
+  format_time_offset_calcit_ffi_v1
+  format_time_local_calcit_ffi_v1
   extract_time_calcit_ffi_v1
+  extract_time_offset_calcit_ffi_v1
+  extract_time_local_calcit_ffi_v1
   from_ymd_calcit_ffi_v1
+  from_ymd_offset_calcit_ffi_v1
   from_ywd_calcit_ffi_v1
+  from_ywd_offset_calcit_ffi_v1
   add_duration_calcit_ffi_v1
   read_file_calcit_ffi_v1
   write_file_calcit_ffi_v1
   append_file_calcit_ffi_v1
+  append_text_calcit_ffi_v1
+  append_line_calcit_ffi_v1
   path_exists_calcit_ffi_v1
   read_dir_calcit_ffi_v1
   create_dir_calcit_ffi_v1

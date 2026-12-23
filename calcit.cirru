@@ -1051,7 +1051,7 @@
             add-duration (get-time!) 7 :days
           :schema $ quote $ Fn Date0 Number Tag (-> Date0) (:features :js-ffi)
         'extract-time $ %{} 'CodeEntry
-          :doc "|Extract time components from Date object. Returns a Map with :year, :month, :day, :hour, :minute, :second fields. Example: (extract-time (get-time!))"
+          :doc "|Extract UTC (+00:00) calendar components (:year, :month, :month0, :day, :hour, :minute, :second, :weekday, :week, :week0) from a Date0 instant. For explicit offsets or host local time, use extract-time-offset or extract-time-local."
           :code $ quote $ defn extract-time (x)
             decode-tag-number-map $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |extract_time $ :date x
           :examples $ [] $ quote
@@ -1066,19 +1066,86 @@
               assert= (Some 11) (get parts :month)
               assert= (Some 28) (get parts :day)
             :tags $ #{} :unit
+        'extract-time-local $ %{} 'CodeEntry
+          :doc "|Extract calendar components (including :offset-minutes) of a Date0 instant in the host Local timezone."
+          :code $ quote $ defn extract-time-local (x)
+            decode-tag-number-map $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |extract_time_local $ :date x
+          :schema $ quote $ Fn Date0
+            -> $ Map Tag Number
+            :features :js-ffi
+          :tests $ [] $ %{} 'TestEntry (:name |roundtrips-local-from-ymd)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ymd 2024 3 15
+                parts $ calcit.std.date/extract-time-local d
+              assert= (Some 2024) (get parts :year)
+              assert= (Some 3) (get parts :month)
+              assert= (Some 15) (get parts :day)
+              assert= (Some 0) (get parts :hour)
+              assert= true $ .some? $ get parts :offset-minutes
+            :tags $ #{} :unit
+        'extract-time-offset $ %{} 'CodeEntry
+          :doc "|Extract calendar components (:year, :month, :month0, :day, :hour, :minute, :second, :weekday, :week, :week0, :offset-minutes) of a Date0 instant at an explicit FixedOffset (integer minutes east of UTC)."
+          :code $ quote $ defn extract-time-offset (x offset-minutes)
+            decode-tag-number-map $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |extract_time_offset (:date x) offset-minutes
+          :schema $ quote $ Fn Date0 Number
+            -> $ Map Tag Number
+            :features :js-ffi
+          :tests $ [] $ %{} 'TestEntry (:name |extracts-offset-components)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ymd-offset 2024 3 15 480
+                parts $ calcit.std.date/extract-time-offset d 480
+              assert= (Some 2024) (get parts :year)
+              assert= (Some 3) (get parts :month)
+              assert= (Some 15) (get parts :day)
+              assert= (Some 0) (get parts :hour)
+              assert= (Some 480) (get parts :offset-minutes)
+            :tags $ #{} :unit
         'format-time $ %{} 'CodeEntry
-          :doc "||Format Date object to string. The optional format is Option<String>; (Option :none) uses ISO format, for example (format-time (get-time!) (Option :some \"|%Y-%m-%d\"))."
+          :doc "|Format a Date0 instant in UTC (+00:00). Pass Option<String> format (None uses RFC3339). For explicit offsets or host local time, use format-time-offset or format-time-local."
           :code $ quote $ defn format-time (time format)
             decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |format_time (:date time) format
           :examples $ [] $ quote
             format-time (get-time!) (Some |%Y-%m-%d)
           :schema $ quote $ Fn Date0 (Option String) (-> String)
-          :tests $ [] $ %{} 'TestEntry (:name |checked-string-format)
-            :code $ quote $ assert= |2014-11-28
-              calcit.std.date/format-time (calcit.std.date/parse-time "|2014-11-28 21:00:09 +09:00" "|%Y-%m-%d %H:%M:%S %z") (Some |%Y-%m-%d)
+          :tests $ []
+            %{} 'TestEntry (:name |checked-string-format)
+              :code $ quote $ assert= |2014-11-28
+                calcit.std.date/format-time (calcit.std.date/parse-time "|2014-11-28 21:00:09 +09:00" "|%Y-%m-%d %H:%M:%S %z") (Some |%Y-%m-%d)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |formats-pre-epoch-utc)
+              :code $ quote $ let
+                  d $ calcit.std.date/Date0 :date -500
+                assert= "|1969-12-31 23:59:59 +0000" $ calcit.std.date/format-time d $ Some "|%Y-%m-%d %H:%M:%S %z"
+              :tags $ #{} :unit
+        'format-time-local $ %{} 'CodeEntry
+          :doc "|Format a Date0 instant in the host Local timezone. Passing None formats as RFC3339 with the local UTC offset."
+          :code $ quote $ defn format-time-local (time format)
+            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |format_time_local (:date time) format
+          :schema $ quote $ Fn Date0 (Option String) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-local-rfc3339)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ymd 2024 3 15
+                s $ calcit.std.date/format-time-local d $ Some |%Y-%m-%d
+              assert= |2024-03-15 s
             :tags $ #{} :unit
+        'format-time-offset $ %{} 'CodeEntry
+          :doc "|Format a Date0 instant at an explicit FixedOffset given in integer minutes east of UTC (e.g. 0 for UTC, 480 for +08:00, -300 for -05:00). Passing None formats as RFC3339."
+          :code $ quote $ defn format-time-offset (time format offset-minutes)
+            decode-string $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |format_time_offset (:date time) format offset-minutes
+          :schema $ quote $ Fn Date0 (Option String) Number (-> String)
+          :tests $ []
+            %{} 'TestEntry (:name |formats-fixed-offset)
+              :code $ quote $ let
+                  d $ calcit.std.date/from-ymd-utc 2024 3 15
+                assert= "|2024-03-15 00:00 +0000" $ calcit.std.date/format-time-offset d (Some "|%Y-%m-%d %H:%M %z") 0
+                assert= "|2024-03-15 08:00 +0800" $ calcit.std.date/format-time-offset d (Some "|%Y-%m-%d %H:%M %z") 480
+                assert= "|2024-03-14 19:00 -0500" $ calcit.std.date/format-time-offset d (Some "|%Y-%m-%d %H:%M %z") -300
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|offset minutes") (:name |rejects-out-of-range-offset)
+              :code $ quote $ calcit.std.date/format-time-offset (calcit.std.date/from-ymd-utc 2024 3 15) None 1440
+              :tags $ #{} :unit
         'from-ymd $ %{} 'CodeEntry
-          :doc "|Create Date object from year, month, day. Args: year, month (1-12), day (1-31). Example: (from-ymd 2024 1 15)"
+          :doc "|Create a Date0 instant for midnight (00:00:00) on year/month/day in the host Local timezone; raises on nonexistent or DST-ambiguous local times. Prefer from-ymd-utc or from-ymd-offset for timezone-independent code."
           :code $ quote $ defn from-ymd (y m d)
             match
               &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |from_ymd y m d
@@ -1090,8 +1157,28 @@
               _ $ raise |unreachable!
           :examples $ [] $ quote (from-ymd 2024 1 15)
           :schema $ quote $ Fn Number Number Number (-> Date0) (:features :js-ffi)
+        'from-ymd-offset $ %{} 'CodeEntry
+          :doc "|Create a Date0 instant for midnight (00:00:00) on year/month/day at an explicit FixedOffset (integer minutes east of UTC). Never DST-ambiguous."
+          :code $ quote $ defn from-ymd-offset (y m d offset-minutes)
+            Date0 :date $ decode-number $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |from_ymd_offset y m d offset-minutes
+          :schema $ quote $ Fn Number Number Number Number (-> Date0) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |constructs-fixed-offset-midnight)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ymd-offset 2024 3 15 480
+              assert= "|2024-03-14 16:00 +0000" $ calcit.std.date/format-time d $ Some "|%Y-%m-%d %H:%M %z"
+            :tags $ #{} :unit
+        'from-ymd-utc $ %{} 'CodeEntry
+          :doc "|Create a Date0 instant for midnight (00:00:00 +00:00) on year/month/day in UTC. Never DST-ambiguous."
+          :code $ quote $ defn from-ymd-utc (y m d) (from-ymd-offset y m d 0)
+          :schema $ quote $ Fn Number Number Number (-> Date0) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |constructs-utc-midnight)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ymd-utc 2024 1 1
+              assert= 1704067200000 $ calcit.std.date/get-timestamp d
+              assert= "|2024-01-01 00:00 +0000" $ calcit.std.date/format-time d $ Some "|%Y-%m-%d %H:%M %z"
+            :tags $ #{} :unit
         'from-ywd $ %{} 'CodeEntry
-          :doc "|Create Date object from ISO year, week, and weekday. Args: year, week (1-53), day (0-6, 0=Sunday, 1=Monday, ..., 6=Saturday). Example: (from-ywd 2024 1 1)"
+          :doc "|Create a Date0 instant for midnight (00:00:00) on ISO year/week/weekday (0=Sunday..6=Saturday) in the host Local timezone; raises on nonexistent or DST-ambiguous local times. Prefer from-ywd-utc or from-ywd-offset for timezone-independent code."
           :code $ quote $ defn from-ywd (y w d)
             match
               &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |from_ywd y w d
@@ -1113,6 +1200,27 @@
             %{} 'TestEntry (:expect-trap "|weekday in 0..=6") (:name |rejects-out-of-range-weekday)
               :code $ quote $ calcit.std.date/from-ywd 2024 1 7
               :tags $ #{} :unit
+        'from-ywd-offset $ %{} 'CodeEntry
+          :doc "|Create a Date0 instant for midnight (00:00:00) on ISO year/week/weekday (0=Sunday..6=Saturday) at an explicit FixedOffset (integer minutes east of UTC). Never DST-ambiguous."
+          :code $ quote $ defn from-ywd-offset (y w d offset-minutes)
+            Date0 :date $ decode-number $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |from_ywd_offset y w d offset-minutes
+          :schema $ quote $ Fn Number Number Number Number (-> Date0) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |constructs-fixed-offset-iso-week)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ywd-offset 2024 1 1 480
+              assert=
+                calcit.std.date/get-timestamp $ calcit.std.date/from-ymd-offset 2024 1 1 480
+                calcit.std.date/get-timestamp d
+            :tags $ #{} :unit
+        'from-ywd-utc $ %{} 'CodeEntry
+          :doc "|Create a Date0 instant for midnight (00:00:00 +00:00) on ISO year/week/weekday (0=Sunday..6=Saturday) in UTC. Never DST-ambiguous."
+          :code $ quote $ defn from-ywd-utc (y w d) (from-ywd-offset y w d 0)
+          :schema $ quote $ Fn Number Number Number (-> Date0) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |constructs-utc-iso-week)
+            :code $ quote $ let
+                d $ calcit.std.date/from-ywd-utc 2024 1 1
+              assert= 1704067200000 $ calcit.std.date/get-timestamp d
+            :tags $ #{} :unit
         'get-time! $ %{} 'CodeEntry
           :doc "|Get current system time as a Date object. Example: (get-time!)"
           :code $ quote $ defn get-time! ()
@@ -1665,7 +1773,7 @@
     'calcit.std.fs $ %{} 'FileEntry
       :defs $ {}
         'append-file! $ %{} 'CodeEntry
-          :doc "|Append content followed by a trailing newline (\\n) to end of file, creating the file if it does not exist. Args: file path, content string. Example: (append-file! \"log.txt\" \"New log entry\")"
+          :doc "|Compatibility entrypoint equivalent to append-line!: appends content followed by a trailing newline (\\n) to end of file, creating the file if it does not exist. Prefer append-text! (no implicit newline) or append-line! (explicit trailing \\n) in new code."
           :code $ quote $ defn append-file! (name content)
             decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |append_file name content
           :schema $ quote $ Fn String String (-> Unit) (:features :js-ffi)
@@ -1676,6 +1784,35 @@
               calcit.std.fs/write-file! path |a
               assert= true $ identical? &unit $ calcit.std.fs/append-file! path |b
               assert= "|ab\n" $ calcit.std.fs/read-file path
+            :tags $ #{} :filesystem :unit
+        'append-line! $ %{} 'CodeEntry
+          :doc "|Append content followed by an explicit trailing newline (\\n) to end of file, creating the file if it does not exist. Args: file path, content string. Example: (append-line! \"log.txt\" \"New log entry\")"
+          :code $ quote $ defn append-line! (name content)
+            decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |append_line name content
+          :schema $ quote $ Fn String String (-> Unit) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |explicit-trailing-newline)
+            :code $ quote $ let
+                path |target/std-proofs/append-line.txt
+              calcit.std.fs/create-dir-all! |target/std-proofs
+              calcit.std.fs/write-file! path |a
+              assert= true $ identical? &unit $ calcit.std.fs/append-line! path |b
+              assert= true $ identical? &unit $ calcit.std.fs/append-line! path |c
+              assert= "|ab\nc\n" $ calcit.std.fs/read-file path
+            :tags $ #{} :filesystem :unit
+        'append-text! $ %{} 'CodeEntry
+          :doc "|Append raw text content to end of file without adding a trailing newline, creating the file if it does not exist. Args: file path, content string. Example: (append-text! \"log.txt\" \"chunk\")"
+          :code $ quote $ defn append-text! (name content)
+            decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |append_text name content
+          :schema $ quote $ Fn String String (-> Unit) (:features :js-ffi)
+          :tests $ [] $ %{} 'TestEntry (:name |raw-append-no-newline)
+            :code $ quote $ let
+                path |target/std-proofs/append-text.txt
+              calcit.std.fs/create-dir-all! |target/std-proofs
+              calcit.std.fs/write-file! path |a
+              assert= true $ identical? &unit $ calcit.std.fs/append-text! path |b
+              assert= true $ identical? &unit $ calcit.std.fs/append-text! path |
+              assert= true $ identical? &unit $ calcit.std.fs/append-text! path |c
+              assert= |abc $ calcit.std.fs/read-file path
             :tags $ #{} :filesystem :unit
         'check-write-file! $ %{} 'CodeEntry
           :doc "|Check if file exists, write content if not exists or if the content differs. Args: file path, content string. Returns true when the file was written, false when the existing content was identical."
@@ -3785,6 +3922,12 @@
               , x $ raise $ &str:concat label "| expected a finite number"
           :schema $ quote $ Fn Number String (-> Number)
           :tags $ #{} :internal
+        'ensure-int $ %{} 'CodeEntry
+          :doc "|Internal helper rejecting NaN, +/-Infinity, and non-integer bounds."
+          :code $ quote $ defn ensure-int (x label)
+            if (integer? x) x $ raise $ &str:concat label "| expected a finite integer"
+          :schema $ quote $ Fn Number String (-> Number)
+          :tags $ #{} :internal
         'hex-char-val $ %{} 'CodeEntry
           :doc "|Internal helper decoding a single hexadecimal character to 0..15."
           :code $ quote $ defn hex-char-val (ch)
@@ -3906,7 +4049,7 @@
           :schema $ quote $ Fn Number (-> Number)
           :tags $ #{} :internal
         'rand $ %{} 'CodeEntry
-          :doc "||Generate a random float. Omitted bounds use the default range; present bounds use Option<Number>, for example (rand (Option :some 10) (Option :some 100))."
+          :doc "|Generate a random float. Omitted bounds (None None) return [0, 100); use rand-float! for [0, 1). With (Some max) None returns [0, max) for max >= 0; with (Some from) (Some to) returns [from, to) for from <= to (or from when equal). Rejects NaN, +/-Infinity, reversed ranges, and overflowing spans."
           :code $ quote $ defn rand (from to)
             match from
               (:none)
@@ -3922,11 +4065,15 @@
                     va $ ensure-finite a "|rand from"
                   match to
                     (:none)
-                      &* (rand-unit!) va
+                      if (&< va 0) (raise "|rand expected upper bound >= 0")
+                        &* (rand-unit!) va
                     (:some b)
                       let
                           vb $ ensure-finite b "|rand to"
-                        &+ va $ &* (rand-unit!) (&- vb va)
+                        if (&> va vb) (raise "|rand expected from <= to")
+                          let
+                              delta $ ensure-finite (&- vb va) "|rand range"
+                            &+ va $ &* (rand-unit!) delta
           :examples $ [] $ quote
             rand (Some 10) (Some 100)
           :schema $ quote $ Fn (Option Number) (Option Number) (-> Number) (:features :io)
@@ -3941,13 +4088,63 @@
                 Some $ &/ 0 0
                 , None
               :tags $ #{} :unit
-        'rand-between $ %{} 'CodeEntry (:doc "|Generate random float between from and to.")
+            %{} 'TestEntry (:name |default-range)
+              :code $ quote $ let
+                  value $ calcit.std.rand/rand None None
+                assert= true $ and (>= value 0) (< value 100)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |equal-bounds-returns-bound)
+              :code $ quote $ assert= 5
+                calcit.std.rand/rand (Some 5) (Some 5)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|upper bound >= 0") (:name |rejects-negative-upper)
+              :code $ quote $ calcit.std.rand/rand (Some -1) None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|from <= to") (:name |rejects-reversed-range)
+              :code $ quote $ calcit.std.rand/rand (Some 10) (Some 5)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |finite) (:name |rejects-overflowing-span)
+              :code $ quote $ calcit.std.rand/rand (Some -1e308) (Some 1e308)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|requires from") (:name |rejects-missing-from)
+              :code $ quote $ calcit.std.rand/rand None (Some 5)
+              :tags $ #{} :unit
+        'rand-between $ %{} 'CodeEntry
+          :doc "|Generate a random float in [min(x, y), max(x, y)). Reversed bounds (x > y) are normalized automatically; rejects NaN, +/-Infinity, and overflowing spans."
           :code $ quote $ defn rand-between (x y)
-            &+ x $ rand
-              Some $ &- y x
-              , None
+            let
+                vx $ ensure-finite x "|rand-between x"
+                vy $ ensure-finite y "|rand-between y"
+                lo $ if (&<= vx vy) vx vy
+                hi $ if (&<= vx vy) vy vx
+                delta $ ensure-finite (&- hi lo) "|rand-between range"
+              &+ lo $ &* (rand-unit!) delta
           :examples $ [] $ quote (rand-between 10 20)
           :schema $ quote $ Fn Number Number (-> Number) (:features :io)
+          :tests $ []
+            %{} 'TestEntry (:name |ordered-and-reversed-bounds)
+              :code $ quote $ let
+                  a $ calcit.std.rand/rand-between 5 10
+                  b $ calcit.std.rand/rand-between 10 5
+                assert= true $ and (>= a 5) (< a 10)
+                assert= true $ and (>= b 5) (< b 10)
+                assert= 5 $ calcit.std.rand/rand-between 5 5
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |finite) (:name |rejects-nan)
+              :code $ quote $ calcit.std.rand/rand-between (&/ 0 0) 5
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |finite) (:name |rejects-overflowing-span)
+              :code $ quote $ calcit.std.rand/rand-between -1e308 1e308
+              :tags $ #{} :unit
+        'rand-float! $ %{} 'CodeEntry
+          :doc "|Generate a cryptographically secure uniform float in [0.0, 1.0) over core secure-random-bytes."
+          :code $ quote $ defn rand-float! () (rand-unit!)
+          :schema $ quote $ Fn (-> Number) (:features :io)
+          :tests $ [] $ %{} 'TestEntry (:name |unit-interval)
+            :code $ quote $ let
+                value $ calcit.std.rand/rand-float!
+              assert= true $ and (>= value 0) (< value 1)
+            :tags $ #{} :unit
         'rand-hex-color! $ %{} 'CodeEntry
           :doc "|Generate random hexadecimal color string in format #rrggbb. Example: (rand-hex-color!)"
           :code $ quote $ defn rand-hex-color! ()
@@ -3973,7 +4170,7 @@
               assert= true $ color.starts-with? |#
             :tags $ #{} :unit
         'rand-int $ %{} 'CodeEntry
-          :doc "||Generate a random integer. Omitted bounds use the default range; present bounds use Option<Number>, for example (rand-int (Option :some 10) (Option :some 100))."
+          :doc "|Generate a random integer. Omitted bounds (None None) return an integer in [0, 100). With (Some max) None returns an integer in [0, max) for integer max > 0; with (Some from) (Some to) returns an integer in [from, to) for integers from < to. Rejects NaN, +/-Infinity, non-integer bounds, and empty/reversed ranges."
           :code $ quote $ defn rand-int (from to)
             match from
               (:none)
@@ -3986,14 +4183,18 @@
                       raise "|rand-int requires from when to is some"
               (:some a)
                 let
-                    va $ ensure-finite a "|rand-int from"
+                    va $ ensure-int a "|rand-int from"
                   match to
                     (:none)
-                      floor $ &* (rand-unit!) va
+                      if (&<= va 0) (raise "|rand-int expected upper bound > 0")
+                        floor $ &* (rand-unit!) va
                     (:some b)
                       let
-                          vb $ ensure-finite b "|rand-int to"
-                        floor $ &+ va $ &* (rand-unit!) (&- vb va)
+                          vb $ ensure-int b "|rand-int to"
+                        if (&>= va vb) (raise "|rand-int expected from < to")
+                          let
+                              delta $ ensure-finite (&- vb va) "|rand-int range"
+                            floor $ &+ va $ &* (rand-unit!) delta
           :examples $ [] $ quote
             rand-int (Some 100) None
           :schema $ quote $ Fn (Option Number) (Option Number) (-> Number) (:features :io)
@@ -4005,6 +4206,26 @@
             %{} 'TestEntry (:expect-trap |finite) (:name |rejects-infinity)
               :code $ quote $ calcit.std.rand/rand-int (Some 0)
                 Some $ &/ 1 0
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |default-range)
+              :code $ quote $ let
+                  value $ calcit.std.rand/rand-int None None
+                assert= true $ and (integer? value) (>= value 0) (< value 100)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|finite integer") (:name |rejects-non-integer-upper)
+              :code $ quote $ calcit.std.rand/rand-int (Some 1.5) None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|finite integer") (:name |rejects-non-integer-bounds)
+              :code $ quote $ calcit.std.rand/rand-int (Some 1.5) (Some 3)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|upper bound > 0") (:name |rejects-non-positive-upper)
+              :code $ quote $ calcit.std.rand/rand-int (Some 0) None
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|from < to") (:name |rejects-reversed-range)
+              :code $ quote $ calcit.std.rand/rand-int (Some 10) (Some 5)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|from < to") (:name |rejects-equal-bounds)
+              :code $ quote $ calcit.std.rand/rand-int (Some 5) (Some 5)
               :tags $ #{} :unit
         'rand-nth $ %{} 'CodeEntry
           :doc "||Randomly select one element from a list. Returns (Option :none) when the list is empty."
@@ -4019,14 +4240,31 @@
             :generics T
             :features :io
         'rand-shift $ %{} 'CodeEntry
-          :doc "|Generate random float within center ± shift range."
+          :doc "|Generate a random float in [center - shift, center + shift) for finite center and shift >= 0. Rejects negative shift, NaN, +/-Infinity, and overflowing spans."
           :code $ quote $ defn rand-shift (x y)
-            &+ (&- x y)
-              rand
-                Some $ &* 2 y
-                , None
+            let
+                center $ ensure-finite x "|rand-shift center"
+                shift $ ensure-finite y "|rand-shift shift"
+              if (&< shift 0) (raise "|rand-shift expected shift >= 0")
+                let
+                    lo $ ensure-finite (&- center shift) "|rand-shift lower bound"
+                    span $ ensure-finite (&* 2 shift) "|rand-shift span"
+                  &+ lo $ &* (rand-unit!) span
           :examples $ [] $ quote (rand-shift 10 2)
           :schema $ quote $ Fn Number Number (-> Number) (:features :io)
+          :tests $ []
+            %{} 'TestEntry (:name |symmetric-range)
+              :code $ quote $ let
+                  v $ calcit.std.rand/rand-shift 10 4
+                assert= true $ and (>= v 6) (< v 14)
+                assert= 10 $ calcit.std.rand/rand-shift 10 0
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap "|shift >= 0") (:name |rejects-negative-shift)
+              :code $ quote $ calcit.std.rand/rand-shift 10 -1
+              :tags $ #{} :unit
+            %{} 'TestEntry (:expect-trap |finite) (:name |rejects-non-finite)
+              :code $ quote $ calcit.std.rand/rand-shift 10 (&/ 1 0)
+              :tags $ #{} :unit
         'rand-unit! $ %{} 'CodeEntry
           :doc "|Internal helper generating a 53-bit uniform float in [0.0, 1.0) over core secure-random-bytes."
           :code $ quote $ defn rand-unit! ()
