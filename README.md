@@ -18,14 +18,14 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 
 - `calcit.std.fs`：扩展文件系统操作（`append-text!`、`append-line!`、`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!`、`walk-dir`、`read-file-by-line!`）及转发至 core `FsPath` 的兼容封装。
 - `calcit.std.process`：结构化进程契约类型（`ProcessResult`、`ProcessError`、`ProcessOptions`、`ProcessStreamEvent`、`ProcessStreamTask`、`default-process-options`、`format-process-error`）、Native 同步子进程（`run-process!`，以及兼容入口 `execute-result!`、`execute!`）、结构化流式输出（`stream-process!` 与旧 `stream!`）及 Ctrl-C 信号订阅（`on-ctrl-c!`）。
-- `calcit.std.process.js`：共享同一名义类型的 JS 进程适配器（Node.js 基于 `node:child_process` 实现 `run-process!` 与 `stream-process!`，浏览器与非 Node 运行时明确返回 `ProcessError :unsupported-backend`，不伪造进程支持）。
+- `calcit.std.process.js`：共享同一名义类型的 JS 进程与信号适配器（Node.js 基于 `node:child_process` 与 `globalThis.process` 实现 `run-process!`、`stream-process!` 与 `on-ctrl-c!`，浏览器与非 Node 运行时明确返回 `ProcessError :unsupported-backend`，不伪造进程或信号支持）。
 - `calcit.std.time`：可取消异步定时器（`set-timeout!`、`set-interval!`）。
 - `calcit.std.date`：基于本地宿主 `chrono` 的日期格式化、解析与日历运算（无时区需求的跨后端 UTC 计算优先使用 `calcit.std.utc-date`）。
 - `calcit.std.hash`：`md5`（保留作为 `calcit-bindgen` C-safe FFI 基准契约；纯三后端场景可使用 `calcit.std.pure/md5` 或 `calcit.std.crypto/sha256`）。
 
 ## 对使用者的影响
 
-已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用者应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
+当前源码模块版本 **0.3.3** 配对正式 Calcit **0.78.0**（已发布 **0.3.2** 配对 **0.76.1**）；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用者应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
 
 `join-path` 接收 `List String` 参数（配合 Calcit 0.65.0 移除用户函数变长 `& args`）。进程输出、日期和文件系统接口沿用现有类型。
 `calcit-bindgen 0.1.13` 随模块版本重新生成 MD5 绑定，接口差异检查确认 C-safe ABI 兼容。
@@ -198,7 +198,22 @@ calcit calcit.cirru test --tag filesystem --require-match
 - `ProcessResult` 包含 `:exit-code`（`Option Number`，进程被信号终止时为 `None`）、`:signal`（`Option String`，如 `"SIGTERM"`）、`:success?`（`Bool`）、`:stdout`（`String`）、`:stderr`（`String`）与 `:timed-out?`（`Bool`）；非零退出码或外部信号终止均返回 `Result :ok`，由调用方按 `:success?`、`:exit-code` 与 `:signal` 处理。
 - `ProcessError` 枚举区分 `:spawn-failed`、`:invalid-utf8`、`:stdin-failed`、`:timeout`、`:unsupported-backend`（浏览器等无 `node:child_process` 宿主明确返回，不伪造进程支持）与 `:cancelled`。
 - `stream-process!` 返回 `Result<ProcessStreamTask, ProcessError>`，向回调依次投递行分帧的 `ProcessStreamEvent`（`:stdout`、`:stderr`）及唯一一次终态事件（`:exit ProcessResult` 或 `:error ProcessError`），返回句柄支持 `.cancel!` 与 `.cancel-with!`。
+- `on-ctrl-c!` 在 Native（`calcit.std.process/on-ctrl-c!`，返回 `FfiTask`）与 Node.js（`calcit.std.process.js/on-ctrl-c!`，在 `globalThis.process` 上注册 `SIGINT` 并返回 `Result<ProcessStreamTask, ProcessError>`；浏览器环境返回 `:unsupported-backend`）均支持幂等 `.cancel!` / `.cancel-with!` 注销当前订阅。
 - 过渡兼容入口 `execute-result!`（返回 `Result<ProcessResult, String>`）、`execute!`（返回 `[stdout stderr]` 并在错误时抛错）与 `stream!`（`ProcessOutput` + `FfiTask`）继续保留。
+
+### 脚本自动化三层职责边界（`calcit --script`）
+
+编写单文件 Snapshot 脚本（`#!/usr/bin/env -S calcit --script`）或跨端 CLI 工具时，能力按三层清晰分工：
+
+1. **Calcit Core 0.78.0 宿主上下文与静态编解码**：提供跨 Native / JS / WASI 0.3 一致的只读或标准流上下文 `(get-args)`、`(cwd)`、`(env-map)`、`stdin-tty?`、`stdout-tty?`、`read-stdin-line`、基础文件读写 `FsPath`，以及静态强类型序列化 `format-cirru-edn-as` / `try-parse-cirru-edn-as`。
+2. **`calcit-command` 参数规格解析**：由纯 Static Core 的 `command.args`（`CliSpec`、`parse-args`、`format-usage`）与 `command.cli/parse-current-args` 负责子命令、长短参数与 `--help` 文本生成，不耦合宿主子进程模型。
+3. **`calcit.std.process` / `calcit.std.process.js` 子进程与信号生命周期**：承接带 `:cwd` / `:env` / `:stdin` / `:timeout-ms` 的结构化子进程执行（`run-process!`）、行分帧异步流与取消（`stream-process!`）以及 `Ctrl+C`（`SIGINT`）订阅与幂等清理（`on-ctrl-c!`）。
+
+仓库内可执行示例脚本 `examples/script-process-demo.cirru` 串联了 `(cwd)`、`(env-map)`、`(get-args)`、`on-ctrl-c!`、`run-process!` 与 `format-cirru-edn-as`：
+
+```bash
+calcit --script examples/script-process-demo.cirru --target demo-arg
+```
 
 ```cirru
 calcit.std.process/run-process! ([] |echo |hello) calcit.std.process/default-process-options

@@ -40,7 +40,7 @@ entry_for:
 
 - `calcit.std.fs`: extended native filesystem operations (`append-file!` appending content plus a trailing `\n`, `check-write-file!`, `path-exists?`, `create-dir!`, `create-dir-all!`, `rename!`, `glob!`, `walk-dir` files-only, and streaming `read-file-by-line!`), plus throwing compatibility wrappers (`read-file`, `write-file!`, `read-dir`) forwarding to Calcit core `FsPath`.
 - `calcit.std.process`: shared nominal process contract (`ProcessResult`, `ProcessError`, `ProcessOptions`, `ProcessStreamEvent`, `ProcessStreamTask`, `default-process-options`, `format-process-error`), Native structured synchronous execution (`run-process!`), Native structured streaming (`stream-process!`), backwards-compatible `execute-result!` / `execute!` / `stream!`, and Ctrl-C signal subscriptions (`on-ctrl-c!`).
-- `calcit.std.process.js`: JavaScript process adapter implementing `run-process!` and `stream-process!` over Node.js `node:child_process`, while returning `Result :err (ProcessError :unsupported-backend ...)` cleanly in browser and non-Node JS environments without faking process support.
+- `calcit.std.process.js`: JavaScript process and signal adapter implementing `run-process!`, `stream-process!`, and `on-ctrl-c!` over Node.js `node:child_process` and `globalThis.process`, while returning `Result :err (ProcessError :unsupported-backend ...)` cleanly in browser and non-Node JS environments without faking process or signal support.
 - `calcit.std.time`: cancellable timeout and interval tasks.
 - `calcit.std.date`: host `chrono`-backed Date values, custom strftime formatting/parsing, extraction, and arithmetic (for portable UTC/ISO-8601 timestamps, prefer `calcit.std.utc-date`).
 - `calcit.std.hash`: legacy non-cryptographic MD5 checksum (`md5` must not be used for passwords or security signatures; retained as the `calcit-bindgen` typed FFI pilot).
@@ -104,8 +104,18 @@ calcit.std.process/run-process! ([] |echo |ready) calcit.std.process/default-pro
 - `ProcessError` 显式区分 `:spawn-failed`、`:invalid-utf8`、`:stdin-failed`、`:timeout`、`:unsupported-backend`（浏览器环境不伪造进程支持，直接返回 `:unsupported-backend`）与 `:cancelled`。
 - `stream-process!` 返回 `Result<ProcessStreamTask, ProcessError>`，流式投递 UTF-8 行输出（`ProcessStreamEvent :stdout` / `:stderr`）并以单次终态事件（`:exit ProcessResult` 或 `:error ProcessError`）收尾；`.cancel!` / `.cancel-with!` 立即终止子进程并投递 `:error (ProcessError :cancelled ...)`。
 - 兼容入口 `execute-result!`（`Result<ProcessResult, String>`）、`execute!`（`[stdout stderr]`）与 `stream!`（`ProcessOutput` + `FfiTask`）保持可用。
-- `on-ctrl-c!` 复用进程级单一 `ctrlc` 信号分发器向活跃 `FfiTask` 订阅广播事件；取消单个 `FfiTask` 只注销该订阅，不会终止宿主进程。
+- Native `calcit.std.process/on-ctrl-c!` 复用进程级单一 `ctrlc` 信号分发器向活跃 `FfiTask` 订阅广播事件；Node.js `calcit.std.process.js/on-ctrl-c!` 在 `globalThis.process` 上注册独立 `SIGINT` 监听器并返回 `Result<ProcessStreamTask, ProcessError>`（浏览器环境返回 `ProcessError :unsupported-backend`）。两端取消单个任务句柄（`.cancel!` / `.cancel-with!`）均幂等注销该订阅，不会误删其他订阅或直接终止宿主进程。
 - 进程、操作系统信号、glob、可取消定时器生命周期、时区数据库与密码学属于宿主 capability 模块边界，不进入 Calcit core，也不得在 macro expansion 阶段执行。
+
+## Three-layer scripting boundary
+
+Standalone Snapshot scripts (`#!/usr/bin/env -S calcit --script`) and CLI tools compose three explicit layers without overlapping responsibilities:
+
+1. **Calcit Core 0.78.0 host context & static codecs**: cross-backend `(get-args)`, `(cwd)`, `(env-map)`, `stdin-tty?`, `stdout-tty?`, `read-stdin-line`, `FsPath`, and `format-cirru-edn-as` / `try-parse-cirru-edn-as`.
+2. **`calcit-command` CLI specification & argument parsing**: pure Static Core `command.args` (`CliSpec`, `parse-args`, `format-usage`) and `command.cli/parse-current-args` for flags, subcommands, and `--help`.
+3. **`calcit.std.process` / `calcit.std.process.js` subprocess & signal control**: `ProcessOptions` (`:cwd`, `:env`, `:stdin`, `:timeout-ms`), synchronous `run-process!`, cancellable `stream-process!`, and `on-ctrl-c!` signal lifecycle.
+
+See `examples/script-process-demo.cirru` for a runnable `calcit --script` Snapshot combining `(cwd)`, `(env-map)`, `(get-args)`, `on-ctrl-c!`, `run-process!`, and `format-cirru-edn-as`.
 
 ## Storage boundary
 

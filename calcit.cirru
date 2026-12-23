@@ -3,15 +3,15 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |calcit.std
   :entries $ {}
-    :browser-process $ {} (:init-fn 'calcit.std.test.process-js/main!) (:mode :js) (:reload-fn 'calcit.std.test.process-js/main!) (:target :browser)
+    :browser-process $ {} (:init-fn 'calcit.std.test.process-js/main!) (:reload-fn 'calcit.std.test.process-js/main!) (:target :browser)
       :feature-policy $ {} $ :dynamic :error
       :modules $ []
-    :default $ {} (:init-fn 'calcit.std.test/main!) (:mode :native) (:reload-fn 'calcit.std.test/reload!) (:target :native)
+    :default $ {} (:init-fn 'calcit.std.test/main!) (:reload-fn 'calcit.std.test/reload!) (:target :native)
       :modules $ []
-    :js-process $ {} (:init-fn 'calcit.std.test.process-js/main!) (:mode :js) (:reload-fn 'calcit.std.test.process-js/main!) (:target :node)
+    :js-process $ {} (:init-fn 'calcit.std.test.process-js/main!) (:reload-fn 'calcit.std.test.process-js/main!) (:target :node)
       :feature-policy $ {} $ :dynamic :error
       :modules $ []
-    :stream-process $ {} (:init-fn 'calcit.std.test.process/main!) (:mode :native) (:reload-fn 'calcit.std.test.process/main!) (:target :native)
+    :stream-process $ {} (:init-fn 'calcit.std.test.process/main!) (:reload-fn 'calcit.std.test.process/main!) (:target :native)
       :modules $ []
   :files $ {}
     'calcit.std.cirru-edn $ %{} 'FileEntry
@@ -365,8 +365,8 @@
         'fmt-num $ %{} 'CodeEntry (:doc "|Format Number literal as native Cirru EDN token")
           :code $ quote $ defn fmt-num (n)
             let
-                wrapped $ format-cirru-edn n true
-              &str:slice wrapped 4 $ &- (&str:count wrapped) 1
+                wrapped $ format-cirru-edn-as n Number
+              &str:slice wrapped 3 $ &str:count wrapped
           :schema $ quote $ Fn Number (-> String)
         'fmt-opt-str $ %{} 'CodeEntry
           :doc "|Format Option String as nil or Cirru EDN string token"
@@ -378,8 +378,8 @@
         'fmt-str $ %{} 'CodeEntry (:doc "|Format String as exact native Cirru EDN token")
           :code $ quote $ defn fmt-str (s)
             let
-                wrapped $ format-cirru-edn s true
-              &str:slice wrapped 4 $ &- (&str:count wrapped) 1
+                wrapped $ format-cirru-edn-as s String
+              &str:slice wrapped 3 $ &str:count wrapped
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |formats-plain-and-escaped-leaves)
             :code $ quote $ do
@@ -2679,8 +2679,8 @@
               :tags $ #{} :unit
             %{} 'TestEntry (:name |cwd-env-and-stdin)
               :code $ quote $ let
-                  env-map $ {} $ |CALCIT_STD_TEST_ENV |env-ok
-                  opts $ ProcessOptions :cwd (Some |docs) :env env-map :stdin (Some |stdin-ok) :timeout-ms $ Some 2000
+                  env-overrides $ {} $ |CALCIT_STD_TEST_ENV |env-ok
+                  opts $ ProcessOptions :cwd (Some |docs) :env env-overrides :stdin (Some |stdin-ok) :timeout-ms $ Some 2000
                   res $ run-process!
                     [] |sh |-c "|test -f native-capabilities.md && cat && printf ':%s' \"$CALCIT_STD_TEST_ENV\""
                     , opts
@@ -2741,6 +2741,21 @@
                       (:stdin-failed _) true
                       _ false
                   (:ok _) false
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |host-cwd-and-env-map-context)
+              :code $ quote $ let
+                  host-dir $ cwd
+                  host-env $ env-map
+                  merged-env $ assoc host-env |CALCIT_STD_SCRIPT_CTX |ctx-078
+                  opts $ struct-with default-process-options
+                    :cwd $ Some host-dir
+                    :env merged-env
+                    :timeout-ms $ Some 2000
+                  res $ run-process! ([] |sh |-c "|printf '%s' \"$CALCIT_STD_SCRIPT_CTX\"") opts
+                assert= true $ > (count host-dir) 0
+                assert=
+                  Result :ok $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout |ctx-078 :stderr | :timed-out? false
+                  , res
               :tags $ #{} :unit
         'stream! $ %{} 'CodeEntry
           :doc "|Start a process and stream tagged stdout/stderr events to callback. Runs asynchronously."
@@ -2955,6 +2970,22 @@
             :names $ {} $ :get-builtin-module |getBuiltinModule
           :schema $ quote Trait
           :tags $ #{} :internal
+        'NodeSignalProcessHost $ %{} 'CodeEntry
+          :doc "|Internal host interface for Node.js globalThis.process SIGINT listener lifecycle."
+          :code $ quote $ deftrait NodeSignalProcessHost
+            .get-builtin-module $ Fn NodeSignalProcessHost String $ -> JsValue
+            .on $ Fn NodeSignalProcessHost String
+              Fn (-> Unit) (:features :io :js-ffi :state)
+              -> JsObject
+            .remove-listener $ Fn NodeSignalProcessHost String
+              Fn (-> Unit) (:features :io :js-ffi :state)
+              -> JsObject
+            .listener-count $ Fn NodeSignalProcessHost String $ -> Number
+            .emit $ Fn NodeSignalProcessHost String $ -> Bool
+          :ffi $ {} (:backend :js) (:kind :external-object)
+            :names $ {} (:get-builtin-module |getBuiltinModule) (:listener-count |listenerCount) (:remove-listener |removeListener)
+          :schema $ quote Trait
+          :tags $ #{} :internal
         'NodeWritableStdinHost $ %{} 'CodeEntry
           :doc "|Internal host interface for ChildProcess.stdin writable stream."
           :code $ quote $ deftrait NodeWritableStdinHost
@@ -2976,14 +3007,14 @@
           :tags $ #{} :internal
         'build-merged-env $ %{} 'CodeEntry
           :doc "|Internal helper overlaying ProcessOptions :env entries onto Node process.env when non-empty."
-          :code $ quote $ defn build-merged-env (base-env env-map)
-            if (.empty? env-map) None $ let
+          :code $ quote $ defn build-merged-env (base-env env-overrides)
+            if (.empty? env-overrides) None $ let
                 obj-static $ js-cast js/Object JsObjectStaticHost
                 reflect $ js-cast js/Reflect JsReflectHost
                 target $ .assign obj-static
                   to-js-dict $ JsEmptyDict
                   , base-env
-                pairs $ .to-list env-map
+                pairs $ .to-list env-overrides
               foldl pairs &unit $ fn (_acc pair)
                 fn-type $ Fn Unit (Tuple String String) (-> Unit) (:features :js-ffi)
                 let[] (k v) pair $ let
@@ -3044,6 +3075,118 @@
           :doc "|Re-exported human-readable formatter for ProcessError."
           :code $ quote $ defn format-process-error (err) (proc/format-process-error err)
           :schema $ quote $ Fn ProcessError (-> String)
+        'on-ctrl-c! $ %{} 'CodeEntry
+          :doc "|Register a zero-argument Ctrl+C (SIGINT) callback on Node.js globalThis.process, returning Result<ProcessStreamTask, ProcessError> whose .cancel! / .cancel-with! idempotently removes the SIGINT listener. Returns Result :err (ProcessError :unsupported-backend ...) in Browser and non-Node JS runtimes."
+          :code $ quote $ defn on-ctrl-c! (f)
+            on-ctrl-c-with-global! (js-value:from js/globalThis) f
+          :examples $ [] $ quote
+            match
+              calcit.std.process.js/on-ctrl-c! $ fn () $ println "|Shutting down..."
+              (:ok task) (.cancel-with! task |example-complete)
+              (:err err)
+                eprintln $ calcit.std.process.js/format-process-error err
+          :schema $ quote $ Fn
+            Fn (-> Unit) (:features :io :js-ffi :state)
+            -> $ Result ProcessStreamTask ProcessError
+            :features :io :js-ffi :state
+          :tests $ []
+            %{} 'TestEntry (:name |browser-returns-unsupported-backend)
+              :code $ quote $ let
+                  check-browser! $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                    let
+                        fake-browser $ js-value:from $ to-js-dict (JsEmptyDict)
+                        noop $ fn ()
+                          fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                          , &unit
+                        res $ on-ctrl-c-with-global! fake-browser noop
+                      assert= true $ match res
+                        (:err err)
+                          match err
+                            (:unsupported-backend _) true
+                            _ false
+                        (:ok _) false
+                    , &unit
+                check-browser!
+              :tags $ #{} :js-process :unit
+            %{} 'TestEntry (:name |registers-sigint-and-cancels-idempotently)
+              :code $ quote $ let
+                  check-sigint! $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                    match
+                      resolve-node-signal-host-from $ js-value:from js/globalThis
+                      (:none)
+                        raise "|expected Node.js process signal host in js-process test"
+                      (:some sig-proc)
+                        let
+                            before $ .listener-count sig-proc |SIGINT
+                            *seen1 $ ref 0
+                            *seen2 $ ref 0
+                            res1 $ on-ctrl-c! $ fn ()
+                              fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                              swap! *seen1 $ fn (n) (+ n 1)
+                              , &unit
+                            res2 $ on-ctrl-c! $ fn ()
+                              fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                              swap! *seen2 $ fn (n) (+ n 1)
+                              , &unit
+                          match res1
+                            (:err err)
+                              raise $ format-process-error err
+                            (:ok task1)
+                              match res2
+                                (:err err)
+                                  raise $ format-process-error err
+                                (:ok task2)
+                                  do
+                                    assert= (+ before 2) (.listener-count sig-proc |SIGINT)
+                                    let
+                                        _ $ .emit sig-proc |SIGINT
+                                      , &unit
+                                    assert= 1 @*seen1
+                                    assert= 1 @*seen2
+                                    .cancel-with! task1 |first-cancel
+                                    .cancel! task1
+                                    assert= (+ before 1) (.listener-count sig-proc |SIGINT)
+                                    let
+                                        _ $ .emit sig-proc |SIGINT
+                                      , &unit
+                                    assert= 1 @*seen1
+                                    assert= 2 @*seen2
+                                    .cancel! task2
+                                    .cancel-with! task2 |second-cancel
+                                    assert= before $ .listener-count sig-proc |SIGINT
+                    , &unit
+                check-sigint!
+              :tags $ #{} :js-process :unit
+        'on-ctrl-c-with-global! $ %{} 'CodeEntry
+          :doc "|Internal testable entrypoint registering a SIGINT listener against a provided globalThis candidate."
+          :code $ quote $ defn on-ctrl-c-with-global! (raw-global f)
+            match (resolve-node-signal-host-from raw-global)
+              (:none)
+                Result :err $ ProcessError :unsupported-backend "|Ctrl+C signal subscription requires Native or Node.js process"
+              (:some sig-proc)
+                let
+                    cancelled-ref $ ref false
+                    listener $ fn ()
+                      fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                      if (deref cancelled-ref) &unit $ f
+                  match
+                    try-js $ .on sig-proc |SIGINT listener
+                    (:err msg)
+                      Result :err $ ProcessError :unsupported-backend msg
+                    (:ok _)
+                      Result :ok $ ProcessStreamTask :cancel-fn $ fn (_reason)
+                        fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
+                        if (deref cancelled-ref) &unit $ do (reset! cancelled-ref true)
+                          let
+                              _ $ try-js $ .remove-listener sig-proc |SIGINT listener
+                            , &unit
+          :schema $ quote $ Fn JsValue
+            Fn (-> Unit) (:features :io :js-ffi :state)
+            -> $ Result ProcessStreamTask ProcessError
+            :features :io :js-ffi :state
+          :tags $ #{} :internal
         'resolve-node-host-from $ %{} 'CodeEntry
           :doc "|Internal non-throwing detector resolving node:child_process from a candidate globalThis JsValue. Returns None in Browser, WebWorker, and non-Node JS runtimes without faking process capabilities."
           :code $ quote $ defn resolve-node-host-from (raw-global)
@@ -3075,6 +3218,25 @@
                                           Some $ NodeHostBundle :child-process cp-host :base-env $ node-proc :env
           :schema $ quote $ Fn JsValue
             -> $ Option NodeHostBundle
+            :features :js-ffi
+          :tags $ #{} :internal
+        'resolve-node-signal-host-from $ %{} 'CodeEntry
+          :doc "|Internal non-throwing detector resolving Node.js signal-capable globalThis.process. Returns None in Browser, WebWorker, and non-Node JS runtimes."
+          :code $ quote $ defn resolve-node-signal-host-from (raw-global)
+            match (js-value:as-object raw-global)
+              (:none) None
+              (:some global-obj)
+                let
+                    reflect $ js-cast js/Reflect JsReflectHost
+                    proc-res $ try-js $ .get reflect global-obj |process
+                  match proc-res
+                    (:err _) None
+                    (:ok raw-proc)
+                      match (js-value:as-object raw-proc)
+                        (:none) None
+                        (:some proc-obj) (try-js-cast proc-obj NodeSignalProcessHost)
+          :schema $ quote $ Fn JsValue
+            -> $ Option NodeSignalProcessHost
             :features :js-ffi
           :tags $ #{} :internal
         'run-process! $ %{} 'CodeEntry
@@ -3116,8 +3278,8 @@
               :tags $ #{} :js-process :unit
             %{} 'TestEntry (:name |cwd-env-and-stdin)
               :code $ quote $ let
-                  env-map $ {} $ |CALCIT_STD_JS_PROC_ENV |js-env-ok
-                  opts $ ProcessOptions :cwd (Some |/tmp) :env env-map :stdin (Some |js-stdin) :timeout-ms $ Some 2000
+                  env-overrides $ {} $ |CALCIT_STD_JS_PROC_ENV |js-env-ok
+                  opts $ ProcessOptions :cwd (Some |/tmp) :env env-overrides :stdin (Some |js-stdin) :timeout-ms $ Some 2000
                   res $ run-process!
                     [] |sh |-c "|cat && printf ':%s:%s' \"$CALCIT_STD_JS_PROC_ENV\" \"$(pwd)\""
                     , opts
@@ -4560,11 +4722,22 @@
                 exit-ref $ ref $ assert-type None (Option ProcessResult)
                 timeout-seen $ ref false
                 cancel-seen $ ref false
-                env-map $ {} $ |CALCIT_JS_STREAM_VAR |stream-env
-                stream-opts $ ProcessOptions :cwd (Some |docs) :env env-map :stdin (Some "|line-from-stdin\n") :timeout-ms $ Some 3000
+                *ctrl-c-seen $ ref 0
+                env-overrides $ {} $ |CALCIT_JS_STREAM_VAR |stream-env
+                stream-opts $ ProcessOptions :cwd (Some |docs) :env env-overrides :stdin (Some "|line-from-stdin\n") :timeout-ms $ Some 3000
               assert=
                 Result :ok $ ProcessResult :exit-code (Some 0) :signal None :success? true :stdout "|js-entry-ok\n" :stderr | :timed-out? false
                 , sync-res
+              let
+                  ctrl-res $ on-ctrl-c! $ fn ()
+                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
+                    swap! *ctrl-c-seen $ fn (n) (+ n 1)
+                    , &unit
+                match ctrl-res
+                  (:ok ctrl-task)
+                    do (.cancel-with! ctrl-task |entry-cleanup) (.cancel! ctrl-task) (assert= 0 @*ctrl-c-seen) (println |js-ctrl-c-cancel-verified)
+                  (:err err)
+                    raise $ format-process-error err
               let
                   s1 $ stream-process!
                     [] |sh |-c "|test -f native-capabilities.md && cat && printf 'env=%s\\n' \"$CALCIT_JS_STREAM_VAR\" && printf 'err-stream\\n' >&2 && exit 3"
@@ -4625,7 +4798,7 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.test.process-js $ :require
           calcit.std.process :refer $ ProcessResult ProcessError ProcessOptions ProcessStreamEvent ProcessStreamControl
-          calcit.std.process.js :refer $ default-process-options format-process-error run-process! stream-process!
+          calcit.std.process.js :refer $ default-process-options format-process-error on-ctrl-c! run-process! stream-process!
     'calcit.std.test.rand $ %{} 'FileEntry
       :defs $ {} $ 'main!
         %{} 'CodeEntry
