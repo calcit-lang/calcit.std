@@ -83,6 +83,7 @@ jobs:
       - name: Validate definition-attached filesystem and portable multi-backend contracts
         run: |
           calcit calcit.cirru test --tag filesystem --require-match
+          calcit calcit.cirru test --ns calcit.std.date --require-match
           calcit calcit.cirru test --tag fspath-core --backend native,js --require-match
           calcit calcit.cirru test --ns calcit.std.pure --backend native,js,wasm --require-match
           calcit calcit.cirru test --ns calcit.std.path --backend native,js,wasm --require-match

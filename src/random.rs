@@ -15,6 +15,13 @@ fn validate_finite_number(value: f64, name: &str) -> Result<f64, String> {
   Ok(value)
 }
 
+fn validate_finite_integer(value: f64, name: &str) -> Result<f64, String> {
+  if !value.is_finite() || value.fract() != 0.0 {
+    return Err(format!("{name} expected a finite integer, got: {value}"));
+  }
+  Ok(value)
+}
+
 fn option_number(value: &Edn, name: &str) -> Result<Option<f64>, String> {
   match value {
     Edn::Nil => Ok(None),
@@ -45,10 +52,17 @@ pub fn rand(xs: Vec<Edn>) -> Result<Edn, String> {
   if xs.len() == 2 {
     match (option_number(&xs[0], "rand from")?, option_number(&xs[1], "rand to")?) {
       (None, None) => Ok(Edn::Number(rand_number(100.0))),
-      (Some(n), None) => Ok(Edn::Number(rand_number(n))),
+      (Some(n), None) => {
+        if n < 0.0 {
+          return Err(format!("rand expected upper bound >= 0, got: {n}"));
+        }
+        Ok(Edn::Number(rand_number(n)))
+      }
       (Some(from), Some(to)) => {
-        let delta = to - from;
-
+        if from > to {
+          return Err(format!("rand expected from <= to, got: {from}..{to}"));
+        }
+        let delta = validate_finite_number(to - from, "rand range")?;
         Ok(Edn::Number(from + rand_number(delta)))
       }
       (None, Some(to)) => Err(format!("rand requires from when to is some({to})")),
@@ -62,11 +76,21 @@ pub fn rand_int(xs: Vec<Edn>) -> Result<Edn, String> {
   if xs.len() == 2 {
     match (option_number(&xs[0], "rand-int from")?, option_number(&xs[1], "rand-int to")?) {
       (None, None) => Ok(Edn::Number(rand_number(100.0).floor())),
-      (Some(n), None) => Ok(Edn::Number(rand_number(n).floor())),
+      (Some(n), None) => {
+        let upper = validate_finite_integer(n, "rand-int upper bound")?;
+        if upper <= 0.0 {
+          return Err(format!("rand-int expected upper bound > 0, got: {upper}"));
+        }
+        Ok(Edn::Number(rand_number(upper).floor()))
+      }
       (Some(from), Some(to)) => {
-        let delta = to - from;
-
-        Ok(Edn::Number((from + rand_number(delta)).floor()))
+        let lo = validate_finite_integer(from, "rand-int from")?;
+        let hi = validate_finite_integer(to, "rand-int to")?;
+        if lo >= hi {
+          return Err(format!("rand-int expected from < to, got: {lo}..{hi}"));
+        }
+        let delta = validate_finite_number(hi - lo, "rand-int range")?;
+        Ok(Edn::Number((lo + rand_number(delta)).floor()))
       }
       (None, Some(to)) => Err(format!("rand-int requires from when to is some({to})")),
     }
@@ -159,6 +183,21 @@ mod tests {
       assert!(rand_int(vec![some(Edn::Number(0.0)), some(Edn::Number(bad))]).is_err());
       assert!(call_nanoid(vec![some(Edn::Number(bad)), none()]).is_err());
     }
+    assert!(rand(vec![some(Edn::Number(-1.0)), none()]).is_err());
+    assert!(rand(vec![some(Edn::Number(10.0)), some(Edn::Number(5.0))]).is_err());
+    assert!(rand(vec![some(Edn::Number(-1e308)), some(Edn::Number(1e308))]).is_err());
+    assert_eq!(
+      rand(vec![some(Edn::Number(5.0)), some(Edn::Number(5.0))]).unwrap(),
+      Edn::Number(5.0)
+    );
+
+    assert!(rand_int(vec![some(Edn::Number(0.0)), none()]).is_err());
+    assert!(rand_int(vec![some(Edn::Number(-5.0)), none()]).is_err());
+    assert!(rand_int(vec![some(Edn::Number(1.5)), none()]).is_err());
+    assert!(rand_int(vec![some(Edn::Number(1.5)), some(Edn::Number(3.0))]).is_err());
+    assert!(rand_int(vec![some(Edn::Number(5.0)), some(Edn::Number(5.0))]).is_err());
+    assert!(rand_int(vec![some(Edn::Number(10.0)), some(Edn::Number(5.0))]).is_err());
+
     assert!(call_nanoid(vec![some(Edn::Number(-1.0)), none()]).is_err());
     assert!(call_nanoid(vec![some(Edn::Number(2.5)), none()]).is_err());
     assert!(f64_to_usize(2.0_f64.powi(usize::BITS as i32)).is_err());

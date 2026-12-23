@@ -94,7 +94,7 @@ pub fn write_file(args: Vec<Edn>) -> Result<Edn, String> {
   }
 }
 
-pub fn append_file(args: Vec<Edn>) -> Result<Edn, String> {
+fn append_with_newline(args: Vec<Edn>, op_name: &str, trailing_newline: bool) -> Result<Edn, String> {
   use std::fs::OpenOptions;
   use std::io::prelude::*;
 
@@ -107,17 +107,37 @@ pub fn append_file(args: Vec<Edn>) -> Result<Edn, String> {
           .open(&**name)
           .map_err(|error| format!("Failed to open file {name:?} for append: {error}"))?;
 
-        if let Err(e) = writeln!(file, "{content}") {
+        let write_result = if trailing_newline {
+          writeln!(file, "{content}")
+        } else {
+          file.write_all(content.as_bytes())
+        };
+        if let Err(e) = write_result {
           Err(format!("Failed to append to file {name:?}: {e}"))
         } else {
           Ok(Edn::Nil)
         }
       }
-      (_, _) => Err(format!("append-file expected 2 strings, got {args:?}")),
+      (_, _) => Err(format!("{op_name} expected 2 strings, got {args:?}")),
     }
   } else {
-    Err(format!("append-file expected 2 args, got {args:?}"))
+    Err(format!("{op_name} expected 2 args, got {args:?}"))
   }
+}
+
+/// Append raw text to a file without adding a trailing newline, creating the file if needed.
+pub fn append_text(args: Vec<Edn>) -> Result<Edn, String> {
+  append_with_newline(args, "append-text!", false)
+}
+
+/// Append a line followed by an explicit trailing `\n` to a file, creating the file if needed.
+pub fn append_line(args: Vec<Edn>) -> Result<Edn, String> {
+  append_with_newline(args, "append-line!", true)
+}
+
+/// Compatibility entrypoint equivalent to `append_line` (appends content plus trailing `\n`).
+pub fn append_file(args: Vec<Edn>) -> Result<Edn, String> {
+  append_with_newline(args, "append-file", true)
 }
 
 pub fn path_exists(args: Vec<Edn>) -> Result<Edn, String> {
@@ -356,5 +376,52 @@ mod tests {
     })
     .expect("stream generated lines");
     assert_eq!(delivered, LINE_COUNT);
+  }
+
+  #[test]
+  fn append_text_and_append_line_have_explicit_newline_semantics() {
+    let dir = std::env::temp_dir().join(format!("calcit-std-fs-append-{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("create temp dir");
+    let text_path = dir.join("text.txt");
+    let line_path = dir.join("line.txt");
+    let compat_path = dir.join("compat.txt");
+    let _ = fs::remove_file(&text_path);
+    let _ = fs::remove_file(&line_path);
+    let _ = fs::remove_file(&compat_path);
+
+    let text_path_str = text_path.to_string_lossy().into_owned();
+    assert_eq!(
+      append_text(vec![Edn::str(text_path_str.clone()), Edn::str("hello")]).unwrap(),
+      Edn::Nil
+    );
+    assert_eq!(append_text(vec![Edn::str(text_path_str.clone()), Edn::str("")]).unwrap(), Edn::Nil);
+    assert_eq!(
+      append_text(vec![Edn::str(text_path_str.clone()), Edn::str(" world")]).unwrap(),
+      Edn::Nil
+    );
+    assert_eq!(fs::read_to_string(&text_path).unwrap(), "hello world");
+
+    let line_path_str = line_path.to_string_lossy().into_owned();
+    assert_eq!(
+      append_line(vec![Edn::str(line_path_str.clone()), Edn::str("first")]).unwrap(),
+      Edn::Nil
+    );
+    assert_eq!(
+      append_line(vec![Edn::str(line_path_str.clone()), Edn::str("second")]).unwrap(),
+      Edn::Nil
+    );
+    assert_eq!(fs::read_to_string(&line_path).unwrap(), "first\nsecond\n");
+
+    let compat_path_str = compat_path.to_string_lossy().into_owned();
+    assert_eq!(
+      append_file(vec![Edn::str(compat_path_str.clone()), Edn::str("legacy")]).unwrap(),
+      Edn::Nil
+    );
+    assert_eq!(fs::read_to_string(&compat_path).unwrap(), "legacy\n");
+
+    assert!(append_text(vec![Edn::str(text_path_str)]).is_err());
+    assert!(append_line(vec![Edn::Number(1.0), Edn::str("x")]).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
   }
 }

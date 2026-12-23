@@ -12,11 +12,11 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 - `calcit.std.encoding`：纯 Static Core 编码与解码（`hex-encode`/`hex-decode`、`base64-encode`/`base64-decode`、`base64url-encode`/`base64url-decode`、`url-encode`/`url-decode`、`utf8-bytes->string` 及 `*-bytes` 字节级版本；Native / JS / WASM / WASI）。
 - `calcit.std.crypto`：纯 Static Core FIPS 180-4 `sha256`/`sha256-bytes` 与 RFC 4231 `hmac-sha256`/`hmac-sha256-bytes`（Native / JS / WASM / WASI）。
 - `calcit.std.utc-date`：基于 Howard Hinnant 整数历法算法的 `UtcDateTime` 结构体、`from-epoch-ms`、`to-epoch-ms`、`format-iso8601`、`parse-iso8601`、`add-ms`、`diff-ms`（Native / JS / WASM / WASI），以及调用核心 `unix-time-ms` 的 `now-utc!`（Native / JS / WASI Preview 1）。
-- `calcit.std.rand`：基于核心 `secure-random-bytes` 的纯 Calcit 密码学随机数与标识符生成（`rand`、`rand-int`、`rand-between`、`rand-shift`、`rand-nth`、`rand-hex-color!`、`nanoid!`、`uuid-v4!`；零 Rust dylib，支持 Native / JS / WASI 0.3）。
+- `calcit.std.rand`：基于核心 `secure-random-bytes` 的纯 Calcit 密码学随机数与标识符生成（`rand-float!`、`rand`、`rand-int`、`rand-between`、`rand-shift`、`rand-nth`、`rand-hex-color!`、`nanoid!`、`uuid-v4!`；零 Rust dylib，支持 Native / JS / WASI 0.3）。
 
 ### Native 宿主能力命名空间（依赖 `libcalcit_std` dylib）
 
-- `calcit.std.fs`：扩展文件系统操作（`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!`、`walk-dir`、`read-file-by-line!`）及转发至 core `FsPath` 的兼容封装。
+- `calcit.std.fs`：扩展文件系统操作（`append-text!`、`append-line!`、`append-file!`、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!`、`walk-dir`、`read-file-by-line!`）及转发至 core `FsPath` 的兼容封装。
 - `calcit.std.process`：结构化进程契约类型（`ProcessResult`、`ProcessError`、`ProcessOptions`、`ProcessStreamEvent`、`ProcessStreamTask`、`default-process-options`、`format-process-error`）、Native 同步子进程（`run-process!`，以及兼容入口 `execute-result!`、`execute!`）、结构化流式输出（`stream-process!` 与旧 `stream!`）及 Ctrl-C 信号订阅（`on-ctrl-c!`）。
 - `calcit.std.process.js`：共享同一名义类型的 JS 进程适配器（Node.js 基于 `node:child_process` 实现 `run-process!` 与 `stream-process!`，浏览器与非 Node 运行时明确返回 `ProcessError :unsupported-backend`，不伪造进程支持）。
 - `calcit.std.time`：可取消异步定时器（`set-timeout!`、`set-interval!`）。
@@ -71,12 +71,12 @@ bash build.sh
 
 原构建脚本使用 release/locked，并复制当前平台的库到 `dylibs`；macOS 为 `.dylib`，Linux 为 `.so`。
 
-全部 32 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
+全部 40 个同步原生方法使用 C-safe buffer protocol v1。`read-file-by-line!`
 使用 blocking protocol v1，因此回调始终在 Calcit host 线程执行，不会让 Rust
 closure 或 EDN 容器跨越 dylib 边界。timer、process output 和 Ctrl+C subscription
 使用 async protocol v1，并返回可取消的任务控制句柄。
 
-All 32 synchronous native methods use C-safe buffer protocol v1.
+All 40 synchronous native methods use C-safe buffer protocol v1.
 `read-file-by-line!` uses blocking protocol v1, so its callback stays on the
 Calcit host thread without passing Rust closures or EDN containers across the
 dylib boundary. Timers, process output, and Ctrl+C subscriptions use async
@@ -147,6 +147,10 @@ calcit.std.fs/read-file a
 
 calcit.std.fs/write-file! a b
 
+calcit.std.fs/append-text! a b
+
+calcit.std.fs/append-line! a b
+
 calcit.std.fs/append-file! a b
 
 calcit.std.fs/check-write-file! a b
@@ -178,7 +182,7 @@ calcit.std.fs/read-file-by-line! a $ fn (line) (println line)
 
 `calcit.std.fs/read-file`、`write-file!` 和 `read-dir` 已转发至 Calcit core `FsPath`（`.read-text`、`.write-text!`、`.read-dir`），保留 `String` / `Unit` / `List<String>` 返回值与失败抛错的兼容契约；旧 `read-file!`、`read-dir!`、`walk-dir!` 标记弃用并保留为实现引用，迁移窗口与真实消费者门禁完成前不删除。
 `calcit.std.fs/walk-dir` 继续通过 native 实现仅返回文件路径（不含目录），而 core `(.walk-dir (fs:path dir))` 返回包含目录项的 `Result<List<FsPath>, String>`。
-`append-file!`（每次调用在写入内容末尾自动追加 `\n`，目标文件不存在时自动创建）、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 与逐行回调的 `read-file-by-line!` 继续保留在 `calcit.std.fs`。目录读取不承诺顺序。
+`append-text!`（原样追加文本，不隐式添加换行）、`append-line!`（显式追加内容及末尾 `\n`）、兼容入口 `append-file!`（等价于 `append-line!`，目标文件不存在时均自动创建）、`check-write-file!`、`path-exists?`、`create-dir!`、`create-dir-all!`、`rename!`、`glob!` 与逐行回调的 `read-file-by-line!` 继续保留在 `calcit.std.fs`。目录读取不承诺顺序。
 
 现有 CLI 可查询具体模块入口并执行附带语义测试：
 
@@ -231,7 +235,7 @@ json:parse "|{\"a\": [1, 2], \"b\": 3}"
 - 旧 `parse-json` 会将冒号开头的 JSON 字符串（如 `":ok"`）自动解码为 Tag；core `try-parse-json-as` 按目标类型（如 `Tag` / `Map Tag T`）显式解码，`json:parse` 统一返回 `Result<JsonValue, String>`。
 - 旧 `stringify-json` 的 `colon?` 参数不再提供；core `format-json-as` 按闭合类型统一序列化 Tag 与对象键。
 
-Date values are represented as `%{} Date0 {:date <timestamp-ms>}`:
+Date values are represented as `%{} Date0 {:date <timestamp-ms>}` (UTC Unix epoch milliseconds). `format-time`, `extract-time`, `parse-time`, and `add-duration` operate on UTC instants; `from-ymd-utc` / `from-ywd-utc` and `*-offset` helpers accept explicit UTC / `FixedOffset` minutes east of UTC (never DST-ambiguous); `from-ymd` / `from-ywd` / `format-time-local` / `extract-time-local` operate in the host `Local` timezone:
 
 ```cirru
 calcit.std.date/get-time!
@@ -242,22 +246,28 @@ calcit.std.date/parse-time "|2014-11-28 21:00:09 +09:00" "|%Y-%m-%d %H:%M:%S %z"
 
 calcit.std.date/format-time (calcit.std.date/get-time!) (Option :some "|%Y-%m-%d %H:%M:%S %z")
 
+calcit.std.date/format-time-offset (calcit.std.date/from-ymd-utc 2024 3 15) (Option :some "|%Y-%m-%d %H:%M %z") 480
+
+calcit.std.date/format-time-local (calcit.std.date/get-time!) (Option :none)
+
 calcit.std.date/extract-time $ calcit.std.date/get-time!
 
-; {} (:minute 6) (:hour 16) (:month 11) (:second 48) (:day 10)
+calcit.std.date/extract-time-offset (calcit.std.date/from-ymd-offset 2024 3 15 480) 480
 
 calcit.std.date/from-ymd 2021 11 11
 
-; %{} Date0 $ :date 1636560000000
+calcit.std.date/from-ymd-utc 2024 1 1
 
 calcit.std.date/from-ywd 2021 45 6 (; "weekday 0..6, 0=Sunday")
 
-; %{} Date0 $ :date 1636732800000
+calcit.std.date/from-ywd-utc 2024 1 1
 
 calcit.std.date/add-duration (calcit.std.date/get-time!) 4 :days
 ```
 
 ```cirru
+calcit.std.rand/rand-float!
+
 calcit.std.rand/rand (Option :none) (Option :none)
 
 calcit.std.rand/rand (Option :some 10) (Option :none)
