@@ -2,7 +2,7 @@
 
 Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/WASM）纯 Static Core 命名空间**与 **Native 宿主能力命名空间**。
 
-在 [Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit.std) 中在线浏览 `calcit.cirru` 源码。
+在 <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit.std" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
 
 ## 命名空间分层（三后端可移植 vs Native 宿主）
 
