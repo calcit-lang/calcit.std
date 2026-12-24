@@ -20,6 +20,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
       - uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: stable
@@ -94,6 +99,38 @@ jobs:
           calcit calcit.cirru test --ns calcit.std.utc-date --tag :clock --backend native,js --require-match
           calcit calcit.cirru test --ns calcit.std.rand --backend native,js --require-match
           calcit calcit.cirru test --tag portable-process --backend native,js,wasm --require-match
+
+      - name: Load released shared test runner
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: calcit-lang/calcit
+          ref: 0.78.0
+          path: .calcit/core-test-tools
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/run-core-tests.mjs
+            /scripts/core-test-protocol.mjs
+            /scripts/core-tests-exclusions.cirru
+            /docs/installation/wasm-support.md
+
+      - name: Replay portable contracts on native, JavaScript, and WASM
+        run: |
+          set -euo pipefail
+          npm --prefix .calcit/core-test-tools install --no-save @calcit/procs@0.78.0
+          export CALCIT_BIN="$(command -v calcit)"
+          node .calcit/core-test-tools/scripts/run-core-tests.mjs \
+            --snapshot calcit.cirru --entry default \
+            --target calcit.std.pure --target calcit.std.path --target calcit.std.cirru-edn \
+            --target calcit.std.encoding --target calcit.std.crypto --target calcit.std.utc-date \
+            --exclude-tag clock --backend native,js,wasm \
+            --exclusions .calcit/core-test-tools/scripts/core-tests-exclusions.cirru \
+            --support-matrix .calcit/core-test-tools/docs/installation/wasm-support.md
+          node .calcit/core-test-tools/scripts/run-core-tests.mjs \
+            --snapshot calcit.cirru --entry default \
+            --tag portable-process --backend native,js,wasm \
+            --exclusions .calcit/core-test-tools/scripts/core-tests-exclusions.cirru \
+            --support-matrix .calcit/core-test-tools/docs/installation/wasm-support.md
 
       - name: Validate WASI 0.3 component build smoke
         run: |
