@@ -30,7 +30,7 @@ jobs:
           toolchain: stable
           components: clippy
 
-      - uses: calcit-lang/setup-calcit@v1.6.0
+      - uses: calcit-lang/setup-calcit@v1.6.1
         with:
           tools: calcit,caps
           deps-file: deps.cirru
