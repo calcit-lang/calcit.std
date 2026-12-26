@@ -1,0 +1,38 @@
+package calcit:std-date@0.1.0;
+
+interface ops {
+  /// Calendar date and time fields extracted from a Unix epoch millisecond timestamp.
+  record date-parts {
+    year: s32,
+    month: u32,
+    day: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+    millisecond: u32,
+    /// ISO 8601 zero-based weekday where `0 = Monday .. 6 = Sunday`.
+    weekday-mon0: u32,
+  }
+
+  /// Format a Unix epoch millisecond timestamp in UTC (`+00:00`) using a `chrono` strftime pattern.
+  format-utc: func(timestamp-ms: s64, pattern: string) -> result<string, string>;
+
+  /// Format a Unix epoch millisecond timestamp at a fixed timezone offset (minutes east of UTC, strictly between -1440 and 1440, e.g. `480` for `UTC+08:00`) using a `chrono` strftime pattern.
+  format-offset: func(timestamp-ms: s64, offset-minutes: s32, pattern: string) -> result<string, string>;
+
+  /// Format a Unix epoch millisecond timestamp as a canonical UTC RFC 3339 string (`YYYY-MM-DDTHH:MM:SS.sssZ`).
+  to-rfc3339-utc: func(timestamp-ms: s64) -> result<string, string>;
+
+  /// Parse an RFC 3339 timestamp string (`Z` or explicit `+/-HH:MM` offset) into Unix epoch milliseconds.
+  parse-rfc3339-ms: func(text: string) -> result<s64, string>;
+
+  /// Extract UTC (`+00:00`) calendar fields from a Unix epoch millisecond timestamp.
+  utc-parts: func(timestamp-ms: s64) -> result<date-parts, string>;
+
+  /// Extract calendar fields at a fixed timezone offset (minutes east of UTC, strictly between -1440 and 1440, e.g. `480` for `UTC+08:00`) from a Unix epoch millisecond timestamp.
+  offset-parts: func(timestamp-ms: s64, offset-minutes: s32) -> result<date-parts, string>;
+}
+
+world std-date-ops {
+  export ops;
+}

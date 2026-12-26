@@ -16,6 +16,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 - `calcit.std.utc-date`：基于 Howard Hinnant 整数历法算法的 `UtcDateTime` 结构体、`from-epoch-ms`、`to-epoch-ms`、`format-iso8601`、`parse-iso8601`、`add-ms`、`diff-ms`（Native / JS / WASM / WASI），以及调用核心 `unix-time-ms` 的 `now-utc!`（Native / JS / WASI Preview 1）。
 - `calcit.std.rand`：基于核心 `secure-random-bytes` 的纯 Calcit 密码学随机数与标识符生成（`rand-float!`、`rand`、`rand-int`、`rand-between`、`rand-shift`、`rand-nth`、`rand-hex-color!`、`nanoid!`、`uuid-v4!`；零 Rust dylib，支持 Native / JS / WASI 0.3）。
 - `calcit.std.hash.wit`：基于预构建便携 WIT Component（`components/calcit-std-hash.wasm`，`calcit:std-hash/ops@0.1.0`）的哈希绑定（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`；零 `build.sh` / 零 `rustc`，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
+- `calcit.std.date.wit`：基于预构建便携 WIT Component（`components/calcit-std-date.wasm`，`calcit:std-date/ops@0.1.0`）的确定性日期时间绑定（`DateParts`、`format-utc`、`format-offset`、`to-rfc3339-utc`、`parse-rfc3339-ms`、`utc-parts`、`offset-parts`；零 `build.sh` / 零 `rustc`、零 WASI 时钟导入，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
 
 ### Native 宿主能力命名空间（依赖 `libcalcit_std` dylib）
 
@@ -28,7 +29,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 
 ## 对使用者的影响
 
-当前源码模块版本 **0.4.0** 配对正式 Calcit **>=0.80.1**，新增零 `build.sh` / 零 `rustc` 的预构建便携 WIT Component 命名空间 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
+当前源码模块版本 **0.5.0** 配对正式 Calcit **>=0.80.1**，在 **0.4.0** 的 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）基础上新增独立预构建便携日期时间 WIT Component 命名空间 `calcit.std.date.wit`（`components/calcit-std-date.wasm`）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
 
 `join-path` 接收 `List String` 参数（配合 Calcit 0.65.0 移除用户函数变长 `& args`）。进程输出、日期和文件系统接口沿用现有类型。
 `calcit-bindgen 0.1.13` 随模块版本重新生成 MD5 绑定，接口差异检查确认 C-safe ABI 兼容。
@@ -351,42 +352,56 @@ calcit.std.hash/md5 |content
 
 ### Portable WASI 0.3 / WIT Component（零 `build.sh` / 零 `rustc`）
 
-本仓库在 `components/calcit-std-hash.wasm` 预构建了纯计算（`:capabilities $ #{} :pure`、零 WASI 导入）的便携 WIT Component，实现 `wit/hash.wit` 中的 `calcit:std-hash/ops@0.1.0` 接口（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`，其中 `list<u8>` 直接映射为 Calcit `Buffer`），并在 `deps.cirru` 的 `:wasi-components` 中附带 SHA-256 校验摘要，同时在 `calcit.std.hash.wit` 命名空间与 `generated/bindings.cirru` 中提供完整类型覆盖的 `defwasm-import` 绑定。
+本仓库按职责拆分为两个独立的纯计算（`:capabilities $ #{} :pure`、零 WASI 导入）预构建 WIT Component，按需组合互不膨胀体积，并在 `deps.cirru` 的 `:wasi-components` 中附带 SHA-256 校验摘要：
+
+- `components/calcit-std-hash.wasm`（`wit/hash.wit`，`calcit:std-hash/ops@0.1.0`，约 20 KiB）：对应命名空间 `calcit.std.hash.wit`（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`，其中 `list<u8>` 映射为 Calcit `Buffer`）。
+- `components/calcit-std-date.wasm`（`wit/date.wit`，`calcit:std-date/ops@0.1.0`，约 72 KiB）：对应命名空间 `calcit.std.date.wit`，提供 `DateParts` 结构体（`:year`、`:month`、`:day`、`:hour`、`:minute`、`:second`、`:millisecond`、`:weekday-mon0`，其中 `0 = 周一 .. 6 = 周日`）、UTC / 固定偏移 `strftime` 格式化（`format-utc`、`format-offset`）、RFC 3339 往返转换（`to-rfc3339-utc`、`parse-rfc3339-ms`）与 UTC / 固定偏移日历字段提取（`utc-parts`、`offset-parts`）。越界时间戳、超出 `(-1440, 1440)` 的分钟偏移或非法 `strftime` / RFC 3339 字符串统一返回 `Result :err`，不会触发 Wasm trap。
 
 WASI 0.3 与 Native `calcit_wasmtime` 消费方均无需执行 `build.sh`，也无需本地安装 `rustc`：
 
-1. 在消费方 `deps.cirru` 中依赖 `calcit-lang/calcit.std` 并运行 `caps`（`caps verify` 自动校验 `components/calcit-std-hash.wasm` 的 SHA-256 与 Component 二进制格式）。
-2. 在消费方 `calcit.cirru` 的 `:modules` 中引入 `calcit.std` 的 `calcit.cirru`，直接导入 `calcit.std.hash.wit`：
+1. 在消费方 `deps.cirru` 中依赖 `calcit-lang/calcit.std` 并运行 `caps`（`caps verify` 自动校验各 `.wasm` 的 SHA-256 与 Component 二进制格式）。
+2. 在消费方 `calcit.cirru` 的 `:modules` 中引入 `calcit.std` 的 `calcit.cirru`，按需导入 `calcit.std.hash.wit` 与 `calcit.std.date.wit`：
 
 ```cirru.no-check
 ns app.main $ :require
   calcit.std.hash.wit :refer $ md5 md5-bytes sha256 sha256-bytes
+  calcit.std.date.wit :refer $ DateParts format-utc format-offset to-rfc3339-utc parse-rfc3339-ms utc-parts offset-parts
 
 defn main! ()
   assert= |5d41402abc4b2a76b9719d911017c592 (md5 |hello)
-  assert= |7eca689f0d3389d9dea66ae112e5cfd7 (md5 |你好)
-  assert= |5d41402abc4b2a76b9719d911017c592 (md5-bytes (&buffer 104 101 108 108 111))
-  assert= |2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 (sha256 |hello)
   assert= |2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 (sha256-bytes (&buffer 104 101 108 108 111))
+  let
+      ts $ assert-type 1700000000123 Int64
+      plus8 $ assert-type 480 Int32
+    assert= (Result :ok |2023-11-14T22:13:20.123Z) (to-rfc3339-utc ts)
+    assert= (Result :ok "|2023-11-15 06:13:20.123 +08:00") (format-offset ts plus8 "|%Y-%m-%d %H:%M:%S%.3f %:z")
+    assert= (Result :ok ts) (parse-rfc3339-ms |2023-11-15T06:13:20.123+08:00)
+    match (utc-parts ts)
+      (:ok parts) (assert= (assert-type 2023 Int32) (:year parts))
+      (:err err) (raise err)
 ```
 
-3. 使用 `calcit wasi` 组合为自包含 WASI 0.3 Component（可通过 `--compose calcit:std-hash/ops@0.1.0=components/calcit-std-hash.wasm` 显式组合或由 `:wasi-components` 发现），再交由 Wasmtime 执行：
+3. 使用 `calcit wasi` 按需组合为自包含 WASI 0.3 Component（仅导入哈希时只需组合 `calcit-std-hash.wasm`，也可同时组合两个组件），再交由 Wasmtime 执行：
 
 ```bash
-calcit calcit.cirru wasi -o program.wasm --compose calcit:std-hash/ops@0.1.0=components/calcit-std-hash.wasm
+calcit calcit.cirru wasi -o program.wasm \
+  --compose calcit:std-hash/ops@0.1.0=components/calcit-std-hash.wasm \
+  --compose calcit:std-date/ops@0.1.0=components/calcit-std-date.wasm
 wasmtime run -S p3 -W component-model-more-async-builtins=y -W component-model-async-stackful=y program.wasm
 ```
 
-4. 在 Native 后端通过 `calcit_wasmtime` 自动桥接透明调用同一个 WIT Component（无需构建 `libcalcit_std`）：
+4. 在 Native 后端通过 `calcit_wasmtime` 自动桥接透明调用同一套 WIT Component（无需构建 `libcalcit_std`）：
 
 ```bash
 CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.dylib calcit eval --dep ./calcit.cirru '
 ns eval.demo
   :require
-    calcit.std.hash.wit :refer $ md5 md5-bytes sha256 sha256-bytes
+    calcit.std.hash.wit :refer $ md5
+    calcit.std.date.wit :refer $ format-offset parse-rfc3339-ms
 do
   println (md5 |hello)
-  println (sha256-bytes (&buffer 104 101 108 108 111))
+  println (format-offset (assert-type 1700000000123 Int64) (assert-type 480 Int32) "|%Y-%m-%d %H:%M:%S %:z")
+  println (parse-rfc3339-ms |2023-11-14T22:13:20.123Z)
 '
 ```
 
@@ -396,7 +411,11 @@ do
 CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.dylib ./scripts/check-wasi-component.sh
 ```
 
-维护者在修改 `wit/hash.wit` 或 `wasi-component/` 后可运行 `./scripts/build-component.sh` 重新构建并更新 SHA-256，以及使用 `calcit-bindgen import-wit wit/hash.wit --interface calcit:std-hash/ops@0.1.0 --ns calcit.std.hash.wit --out generated` 刷新参考绑定。
+维护者在修改 `wit/*.wit`、`wasi-component/` 或 `wasi-date-component/` 后可运行 `./scripts/build-component.sh` 重新构建两个组件并更新 SHA-256，以及使用 `calcit-bindgen import-wit` 刷新 `generated/bindings.cirru` 与 `generated/date/bindings.cirru`。
+
+限制：
+- `calcit.std.date.wit` 为纯确定性组件，不读取宿主本地时区数据库；获取当前时间请结合核心 `unix-time-ms`，本地时区查询仍属 Native `calcit.std.date`。
+- `Int64` 毫秒时间戳须位于 IEEE-754 精确整数范围 `[-9007199254740991, 9007199254740991]` 内（可使用 `(number->int64 ms)` 做运行时边界转换）。
 
 ```cirru
 calcit.std.path/join-path $ [] |a |b |c

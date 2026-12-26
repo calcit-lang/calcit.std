@@ -1,0 +1,19 @@
+[package]
+name = "calcit_std_date_wasi_component"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+chrono = { version = "0.4.44", default-features = false, features = ["alloc", "std"] }
+wit-bindgen = "0.42"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

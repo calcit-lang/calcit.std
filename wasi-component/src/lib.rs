@@ -1,7 +1,7 @@
 use sha2::{Digest, Sha256};
 
 wit_bindgen::generate!({
-  path: "../wit",
+  path: "../wit/hash.wit",
   world: "std-hash-ops",
 });
 

@@ -35,6 +35,8 @@ entry_for:
 - `calcit.std.crypto`: pure Static Core FIPS 180-4 `sha256`/`sha256-bytes` and RFC 4231 `hmac-sha256`/`hmac-sha256-bytes`.
 - `calcit.std.utc-date`: pure Static Core `UtcDateTime` calendar/ISO-8601 helpers (`from-epoch-ms`, `to-epoch-ms`, `format-iso8601`, `parse-iso8601`, `add-ms`, `diff-ms`, `leap-year?`, `days-in-month`) plus `now-utc!` over core `unix-time-ms`.
 - `calcit.std.rand`: pure Calcit finite-checked random numbers, `nanoid!`, `rand-hex-color!`, and RFC 4122 `uuid-v4!` backed directly by core `secure-random-bytes` (Native, JS, and WASI 0.3; no Rust dylib).
+- `calcit.std.hash.wit`: prebuilt pure WIT Component bindings (`components/calcit-std-hash.wasm`, `calcit:std-hash/ops@0.1.0`) for `md5`, `md5-bytes`, `sha256`, and `sha256-bytes` (WASI 0.3 static composition and Native `calcit_wasmtime` auto-bridge; zero `build.sh` / zero `rustc`).
+- `calcit.std.date.wit`: prebuilt pure WIT Component bindings (`components/calcit-std-date.wasm`, `calcit:std-date/ops@0.1.0`) for `DateParts`, `format-utc`, `format-offset`, `to-rfc3339-utc`, `parse-rfc3339-ms`, `utc-parts`, and `offset-parts` (WASI 0.3 static composition and Native `calcit_wasmtime` auto-bridge; zero `build.sh` / zero `rustc`, zero WASI clock imports).
 
 ### Native-only host namespaces (require `libcalcit_std` dylib)
 
