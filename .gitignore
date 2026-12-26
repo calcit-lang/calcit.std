@@ -2,6 +2,7 @@
 /target
 /wasi-component/target
 /wasi-date-component/target
+/wasi-compress-component/target
 
 
 # Added by cargo

@@ -1,0 +1,25 @@
+package calcit:std-compress@0.1.0;
+
+interface ops {
+  /// Compress raw bytes into a standard RFC 1952 Gzip byte stream.
+  gzip-compress: func(input: list<u8>) -> list<u8>;
+
+  /// Decompress an RFC 1952 Gzip byte stream, enforcing an upper bound of max-bytes on decompressed output.
+  gzip-decompress: func(input: list<u8>, max-bytes: u32) -> result<list<u8>, string>;
+
+  /// Compress raw bytes into a raw RFC 1951 DEFLATE byte stream.
+  deflate-compress: func(input: list<u8>) -> list<u8>;
+
+  /// Decompress a raw RFC 1951 DEFLATE byte stream, enforcing an upper bound of max-bytes on decompressed output.
+  deflate-decompress: func(input: list<u8>, max-bytes: u32) -> result<list<u8>, string>;
+
+  /// Compress a UTF-8 string into a standard RFC 1952 Gzip byte stream.
+  gzip-compress-text: func(input: string) -> list<u8>;
+
+  /// Decompress an RFC 1952 Gzip byte stream into a validated UTF-8 string, enforcing an upper bound of max-bytes on decompressed output.
+  gzip-decompress-text: func(input: list<u8>, max-bytes: u32) -> result<string, string>;
+}
+
+world std-compress-ops {
+  export ops;
+}
