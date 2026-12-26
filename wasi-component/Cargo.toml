@@ -1,0 +1,20 @@
+[package]
+name = "calcit_std_hash_wasi_component"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+md5 = "0.7.0"
+sha2 = "0.10"
+wit-bindgen = "0.42"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
