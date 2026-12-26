@@ -1,5 +1,5 @@
 {} (:calcit-version |>=0.80.1)
-  :version |0.7.0
+  :version |0.8.0
   :dependencies $ {}
   :wasi-components $ {}
     |calcit:std-compress/ops@0.1.0 $ {}
