@@ -769,6 +769,37 @@
       :ns $ %{} 'NsEntry
         :doc "|Pure Static Core Cirru EDN parser and leaf formatter for WASI components"
         :code $ quote $ ns calcit.std.cirru-edn
+    'calcit.std.compress.wit $ %{} 'FileEntry
+      :defs $ {}
+        'deflate-compress $ %{} 'CodeEntry
+          :doc "|Compress raw bytes into a raw RFC 1951 DEFLATE byte stream."
+          :code $ quote $ defwasm-import deflate-compress (input) |calcit:std-compress/ops@0.1.0 |deflate-compress
+          :schema $ quote $ Fn Buffer (-> Buffer)
+        'deflate-decompress $ %{} 'CodeEntry
+          :doc "|Decompress a raw RFC 1951 DEFLATE byte stream, enforcing an upper bound of max-bytes on decompressed output."
+          :code $ quote $ defwasm-import deflate-decompress (input max-bytes) |calcit:std-compress/ops@0.1.0 |deflate-decompress
+          :schema $ quote $ Fn Buffer UInt32
+            -> $ Result Buffer String
+        'gzip-compress $ %{} 'CodeEntry
+          :doc "|Compress raw bytes into a standard RFC 1952 Gzip byte stream."
+          :code $ quote $ defwasm-import gzip-compress (input) |calcit:std-compress/ops@0.1.0 |gzip-compress
+          :schema $ quote $ Fn Buffer (-> Buffer)
+        'gzip-compress-text $ %{} 'CodeEntry
+          :doc "|Compress a UTF-8 string into a standard RFC 1952 Gzip byte stream."
+          :code $ quote $ defwasm-import gzip-compress-text (input) |calcit:std-compress/ops@0.1.0 |gzip-compress-text
+          :schema $ quote $ Fn String (-> Buffer)
+        'gzip-decompress $ %{} 'CodeEntry
+          :doc "|Decompress an RFC 1952 Gzip byte stream, enforcing an upper bound of max-bytes on decompressed output."
+          :code $ quote $ defwasm-import gzip-decompress (input max-bytes) |calcit:std-compress/ops@0.1.0 |gzip-decompress
+          :schema $ quote $ Fn Buffer UInt32
+            -> $ Result Buffer String
+        'gzip-decompress-text $ %{} 'CodeEntry
+          :doc "|Decompress an RFC 1952 Gzip byte stream into a validated UTF-8 string, enforcing an upper bound of max-bytes on decompressed output."
+          :code $ quote $ defwasm-import gzip-decompress-text (input max-bytes) |calcit:std-compress/ops@0.1.0 |gzip-decompress-text
+          :schema $ quote $ Fn Buffer UInt32
+            -> $ Result String String
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.compress.wit
     'calcit.std.crypto $ %{} 'FileEntry
       :defs $ {}
         'Sha256State $ %{} 'CodeEntry

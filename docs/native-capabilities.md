@@ -37,6 +37,7 @@ entry_for:
 - `calcit.std.rand`: pure Calcit finite-checked random numbers, `nanoid!`, `rand-hex-color!`, and RFC 4122 `uuid-v4!` backed directly by core `secure-random-bytes` (Native, JS, and WASI 0.3; no Rust dylib).
 - `calcit.std.hash.wit`: prebuilt pure WIT Component bindings (`components/calcit-std-hash.wasm`, `calcit:std-hash/ops@0.1.0`) for `md5`, `md5-bytes`, `sha256`, and `sha256-bytes` (WASI 0.3 static composition and Native `calcit_wasmtime` auto-bridge; zero `build.sh` / zero `rustc`).
 - `calcit.std.date.wit`: prebuilt pure WIT Component bindings (`components/calcit-std-date.wasm`, `calcit:std-date/ops@0.1.0`) for `DateParts`, `format-utc`, `format-offset`, `to-rfc3339-utc`, `parse-rfc3339-ms`, `utc-parts`, and `offset-parts` (WASI 0.3 static composition and Native `calcit_wasmtime` auto-bridge; zero `build.sh` / zero `rustc`, zero WASI clock imports).
+- `calcit.std.compress.wit`：基于预构建纯 WIT Component（`components/calcit-std-compress.wasm`，`calcit:std-compress/ops@0.1.0`）的 RFC 1952 Gzip 与 RFC 1951 原始 DEFLATE 压缩及有界解压绑定（`gzip-compress`、`gzip-decompress`、`deflate-compress`、`deflate-decompress`、`gzip-compress-text`、`gzip-decompress-text`；强制 `max-bytes` 解压上限防止压缩炸弹，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接，零 `build.sh` / 零 `rustc`、零 WASI 导入）。
 
 ### Native-only host namespaces (require `libcalcit_std` dylib)
 

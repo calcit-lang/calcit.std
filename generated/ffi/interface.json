@@ -1,7 +1,7 @@
 {
   "version": 4,
   "package": "calcit.std",
-  "package_version": "0.5.0",
+  "package_version": "0.6.0",
   "declarations": [],
   "definitions": [
     {

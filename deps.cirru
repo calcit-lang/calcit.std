@@ -1,7 +1,12 @@
 {} (:calcit-version |>=0.80.1)
-  :version |0.5.0
+  :version |0.6.0
   :dependencies $ {}
   :wasi-components $ {}
+    |calcit:std-compress/ops@0.1.0 $ {}
+      :component |components/calcit-std-compress.wasm
+      :wit |wit/compress.wit
+      :sha256 |c2b02fef263d8aeb0b35b1e9f5cf38c3246abfee3b27157054a5b831e927954c
+      :capabilities $ #{} :pure
     |calcit:std-date/ops@0.1.0 $ {}
       :component |components/calcit-std-date.wasm
       :wit |wit/date.wit
