@@ -48,3 +48,8 @@ build_component \
   wasi-compress-component/Cargo.toml \
   wasi-compress-component/target/wasm32-unknown-unknown/release/calcit_std_compress_wasi_component.wasm \
   components/calcit-std-compress.wasm
+
+build_component \
+  wasi-crypto-component/Cargo.toml \
+  wasi-crypto-component/target/wasm32-unknown-unknown/release/calcit_std_crypto_wasi_component.wasm \
+  components/calcit-std-crypto.wasm

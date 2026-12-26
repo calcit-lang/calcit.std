@@ -1,0 +1,30 @@
+package calcit:std-crypto@0.1.0;
+
+interface ops {
+  /// Hash a password with Argon2id (m=19456 KiB, t=2, p=1) and caller-supplied salt (>= 8 bytes), returning a PHC string.
+  argon2id-hash: func(password: list<u8>, salt: list<u8>) -> result<string, string>;
+  /// Verify a password against an Argon2id PHC string in constant time.
+  argon2id-verify: func(password: list<u8>, phc-hash: string) -> result<bool, string>;
+  /// Derive `out-len` (1..=1024) bytes using PBKDF2-HMAC-SHA256 with `iterations` (1..=1000000).
+  pbkdf2-hmac-sha256: func(password: list<u8>, salt: list<u8>, iterations: u32, out-len: u32) -> result<list<u8>, string>;
+  /// Compute 32-byte HMAC-SHA256 MAC.
+  hmac-sha256: func(key: list<u8>, data: list<u8>) -> list<u8>;
+  /// Verify 32-byte HMAC-SHA256 MAC in constant time.
+  hmac-sha256-verify: func(key: list<u8>, data: list<u8>, expected-mac: list<u8>) -> bool;
+  /// Compare two byte buffers in constant time (returns false immediately only when lengths differ, constant-time across bytes when equal length).
+  constant-time-eq: func(a: list<u8>, b: list<u8>) -> bool;
+  /// Derive 32-byte Ed25519 public key from 32-byte secret seed.
+  ed25519-public-key: func(seed32: list<u8>) -> result<list<u8>, string>;
+  /// Sign `message` with 32-byte Ed25519 secret seed, returning 64-byte signature.
+  ed25519-sign: func(seed32: list<u8>, message: list<u8>) -> result<list<u8>, string>;
+  /// Verify 64-byte Ed25519 signature against 32-byte public key and `message`.
+  ed25519-verify: func(pubkey32: list<u8>, message: list<u8>, sig64: list<u8>) -> result<bool, string>;
+  /// Encrypt `plaintext` with ChaCha20-Poly1305 (32-byte key, 12-byte nonce, AAD), returning ciphertext || 16-byte tag.
+  chacha20-poly1305-seal: func(key32: list<u8>, nonce12: list<u8>, aad: list<u8>, plaintext: list<u8>) -> result<list<u8>, string>;
+  /// Decrypt ChaCha20-Poly1305 `ciphertext` (32-byte key, 12-byte nonce, AAD), returning plaintext on authentic tag.
+  chacha20-poly1305-open: func(key32: list<u8>, nonce12: list<u8>, aad: list<u8>, ciphertext: list<u8>) -> result<list<u8>, string>;
+}
+
+world std-crypto {
+  export ops;
+}

@@ -31,8 +31,9 @@ version_at_least() {
 HASH_COMPONENT="$ROOT_DIR/components/calcit-std-hash.wasm"
 DATE_COMPONENT="$ROOT_DIR/components/calcit-std-date.wasm"
 COMPRESS_COMPONENT="$ROOT_DIR/components/calcit-std-compress.wasm"
+CRYPTO_COMPONENT="$ROOT_DIR/components/calcit-std-crypto.wasm"
 
-for comp in "$HASH_COMPONENT" "$DATE_COMPONENT" "$COMPRESS_COMPONENT"; do
+for comp in "$HASH_COMPONENT" "$DATE_COMPONENT" "$COMPRESS_COMPONENT" "$CRYPTO_COMPONENT"; do
   if [[ ! -f "$comp" ]]; then
     echo "error: missing prebuilt component at $comp" >&2
     exit 1
@@ -71,6 +72,22 @@ caps verify
 verify_component_sha "components/calcit-std-hash.wasm" "$HASH_COMPONENT"
 verify_component_sha "components/calcit-std-date.wasm" "$DATE_COMPONENT"
 verify_component_sha "components/calcit-std-compress.wasm" "$COMPRESS_COMPONENT"
+verify_component_sha "components/calcit-std-crypto.wasm" "$CRYPTO_COMPONENT"
+
+if command -v wasm-tools >/dev/null 2>&1; then
+  CRYPTO_WIT_SUMMARY="$(wasm-tools component wit "$CRYPTO_COMPONENT")"
+  if [[ "$CRYPTO_WIT_SUMMARY" == *"import "* ]]; then
+    echo "error: calcit-std-crypto.wasm must be zero-import, found imports:" >&2
+    echo "$CRYPTO_WIT_SUMMARY" >&2
+    exit 1
+  fi
+  if [[ "$CRYPTO_WIT_SUMMARY" != *"export calcit:std-crypto/ops@0.1.0;"* ]]; then
+    echo "error: calcit-std-crypto.wasm missing expected export calcit:std-crypto/ops@0.1.0" >&2
+    echo "$CRYPTO_WIT_SUMMARY" >&2
+    exit 1
+  fi
+  echo "Zero-import WIT boundary verified for components/calcit-std-crypto.wasm"
+fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -200,6 +217,73 @@ cat <<EOF > "$TMP_DIR/calcit.cirru"
                 match (gzip-decompress-text bomb-gz small-limit)
                   (:ok v) (raise $ str "|expected gzip-decompress-text max-bytes overflow to return :err, got: " v)
                   (:err err) (assert= true (.includes? err "|exceeds max-bytes limit"))
+              let
+                  salt16 $ .to-utf8-bytes |0123456789abcdef
+                  short-salt $ .to-utf8-bytes |short7!
+                  pbkdf2-expected $ &buffer 174 77 12 149 175 107 70 211 45 10 223 249 40 240 109 208 42 48 63 142 243 194 81 223 214 226 216 90 149 71 76 67
+                  hmac-expected $ &buffer 91 220 193 70 191 96 117 78 106 4 36 38 8 149 117 199 90 0 63 8 157 39 57 131 157 236 88 185 100 236 56 67
+                  hmac-bad $ &buffer 91 220 193 70 191 96 117 78 106 4 36 38 8 149 117 199 90 0 63 8 157 39 57 131 157 236 88 185 100 236 56 66
+                  ed-seed $ &buffer 157 97 177 157 239 253 90 96 186 132 74 244 146 236 44 196 68 73 197 105 123 50 105 25 112 59 172 3 28 174 127 96
+                  ed-expected-pk $ &buffer 215 90 152 1 130 177 10 183 213 75 254 211 201 100 7 58 14 225 114 243 218 166 35 37 175 2 26 104 247 7 81 26
+                  ed-msg $ .to-utf8-bytes "|calcit signed payload"
+                  ed-tampered-msg $ .to-utf8-bytes "|tampered payload"
+                  aead-key $ .to-utf8-bytes |0123456789abcdef0123456789abcdef
+                  aead-nonce $ .to-utf8-bytes |unique-nonce
+                  aead-aad $ .to-utf8-bytes |tenant:calcit
+                  aead-wrong-aad $ .to-utf8-bytes |tenant:other
+                  aead-plain $ .to-utf8-bytes "|confidential message 你好"
+                match (argon2id-hash-text "|correct horse battery staple" salt16)
+                  (:ok phc)
+                    do
+                      assert= true (.starts-with? phc "|\$argon2id\$v=19\$m=19456,t=2,p=1\$")
+                      assert= (Result :ok true) (argon2id-verify-text "|correct horse battery staple" phc)
+                      assert= (Result :ok false) (argon2id-verify-text "|wrong password" phc)
+                      assert= (Result :ok true) (argon2id-verify (.to-utf8-bytes "|correct horse battery staple") phc)
+                      assert= (Result :ok false) (argon2id-verify (.to-utf8-bytes "|wrong password") phc)
+                  (:err err) (raise $ str "|unexpected argon2id-hash-text error: " err)
+                match (argon2id-hash (.to-utf8-bytes |pw) short-salt)
+                  (:ok v) (raise $ str "|expected short argon2id salt to return :err, got: " v)
+                  (:err err) (assert= true (> (count err) 0))
+                match (argon2id-verify-text |pw |not-a-phc-string)
+                  (:ok v) (raise $ str "|expected malformed PHC string to return :err, got: " v)
+                  (:err err) (assert= true (> (count err) 0))
+                assert= (Result :ok pbkdf2-expected) (pbkdf2-hmac-sha256 (.to-utf8-bytes |password) (.to-utf8-bytes |salt) (assert-type 2 UInt32) (assert-type 32 UInt32))
+                match (pbkdf2-hmac-sha256 (.to-utf8-bytes |password) (.to-utf8-bytes |salt) (assert-type 0 UInt32) (assert-type 32 UInt32))
+                  (:ok _) (raise "|expected pbkdf2 iterations=0 to return :err")
+                  (:err err) (assert= true (> (count err) 0))
+                assert= hmac-expected (hmac-sha256 (.to-utf8-bytes |Jefe) (.to-utf8-bytes "|what do ya want for nothing?"))
+                assert= hmac-expected (hmac-sha256-text |Jefe "|what do ya want for nothing?")
+                assert= true (hmac-sha256-verify (.to-utf8-bytes |Jefe) (.to-utf8-bytes "|what do ya want for nothing?") hmac-expected)
+                assert= false (hmac-sha256-verify (.to-utf8-bytes |Jefe) (.to-utf8-bytes "|what do ya want for nothing?") hmac-bad)
+                assert= true (hmac-sha256-verify-text |Jefe "|what do ya want for nothing?" hmac-expected)
+                assert= false (hmac-sha256-verify-text |Jefe "|what do ya want for nothing?" hmac-bad)
+                assert= true (constant-time-eq (&buffer 1 2 3 4) (&buffer 1 2 3 4))
+                assert= false (constant-time-eq (&buffer 1 2 3 4) (&buffer 1 2 3 5))
+                assert= false (constant-time-eq (&buffer 1 2 3 4) (&buffer 1 2 3))
+                assert= true (constant-time-eq-text |secret-token |secret-token)
+                assert= false (constant-time-eq-text |secret-token |secret-tokeN)
+                assert= false (constant-time-eq-text |secret-token |secret)
+                assert= (Result :ok ed-expected-pk) (ed25519-public-key ed-seed)
+                match (ed25519-sign ed-seed ed-msg)
+                  (:ok sig)
+                    do
+                      assert= (Result :ok true) (ed25519-verify ed-expected-pk ed-msg sig)
+                      assert= (Result :ok false) (ed25519-verify ed-expected-pk ed-tampered-msg sig)
+                  (:err err) (raise $ str "|unexpected ed25519-sign error: " err)
+                match (ed25519-public-key (&buffer 1 2 3))
+                  (:ok _) (raise "|expected invalid ed25519 seed length to return :err")
+                  (:err err) (assert= true (> (count err) 0))
+                match (chacha20-poly1305-seal aead-key aead-nonce aead-aad aead-plain)
+                  (:ok sealed)
+                    do
+                      assert= (Result :ok aead-plain) (chacha20-poly1305-open aead-key aead-nonce aead-aad sealed)
+                      match (chacha20-poly1305-open aead-key aead-nonce aead-wrong-aad sealed)
+                        (:ok _) (raise "|expected tampered AAD to return :err")
+                        (:err err) (assert= true (> (count err) 0))
+                      match (chacha20-poly1305-open aead-key aead-nonce aead-aad aead-key)
+                        (:ok _) (raise "|expected tampered ciphertext to return :err")
+                        (:err err) (assert= true (> (count err) 0))
+                  (:err err) (raise $ str "|unexpected chacha20-poly1305-seal error: " err)
               println |wasi-wit-regression-passed!
           :schema $ quote $ Fn (-> Unit) (:features :io)
         |reload! $ %{} :CodeEntry (:doc |) (:examples $ [])
@@ -213,14 +297,16 @@ cat <<EOF > "$TMP_DIR/calcit.cirru"
               calcit.std.hash.wit :refer $ md5 md5-bytes sha256 sha256-bytes
               calcit.std.date.wit :refer $ DateParts format-utc format-offset to-rfc3339-utc parse-rfc3339-ms utc-parts offset-parts
               calcit.std.compress.wit :refer $ gzip-compress gzip-decompress deflate-compress deflate-decompress gzip-compress-text gzip-decompress-text
+              calcit.std.crypto.wit :refer $ argon2id-hash argon2id-hash-text argon2id-verify argon2id-verify-text pbkdf2-hmac-sha256 hmac-sha256 hmac-sha256-text hmac-sha256-verify hmac-sha256-verify-text constant-time-eq constant-time-eq-text ed25519-public-key ed25519-sign ed25519-verify chacha20-poly1305-seal chacha20-poly1305-open
 EOF
 
-echo "==> 2. Compose WASI 0.3 component via calcit wasi (hash + date + compress WIT components)"
+echo "==> 2. Compose WASI 0.3 component via calcit wasi (hash + date + compress + crypto WIT components)"
 "$CALCIT_BIN" "$TMP_DIR/calcit.cirru" wasi \
   -o "$TMP_DIR/program.wasm" \
   --compose "calcit:std-hash/ops@0.1.0=$HASH_COMPONENT" \
   --compose "calcit:std-date/ops@0.1.0=$DATE_COMPONENT" \
-  --compose "calcit:std-compress/ops@0.1.0=$COMPRESS_COMPONENT"
+  --compose "calcit:std-compress/ops@0.1.0=$COMPRESS_COMPONENT" \
+  --compose "calcit:std-crypto/ops@0.1.0=$CRYPTO_COMPONENT"
 
 if command -v wasmtime >/dev/null 2>&1; then
   echo "==> 3. Execute composed WASI 0.3 component in wasmtime"
@@ -233,11 +319,64 @@ else
   echo "==> 3. Skip wasmtime execution (wasmtime not installed)"
 fi
 
+cat <<EOF > "$TMP_DIR/http-smoke.cirru"
+{} (:about "|wasi http 0.2 crypto composition regression") (:package |std-http-smoke)
+  :entries $ {}
+    :default $ {} (:init-fn |std-http-smoke.main/handle-request) (:reload-fn |std-http-smoke.main/reload!) (:version |0.1.0) (:mode :native)
+      :modules $ [] |$ROOT_DIR/calcit.cirru
+  :files $ {}
+    |std-http-smoke.main $ %{} :FileEntry
+      :defs $ {}
+        |handle-request $ %{} :CodeEntry (:doc |) (:examples $ [])
+          :code $ quote
+            defn handle-request (req)
+              let
+                  mac $ hmac-sha256-text |http-secret (:path req)
+                  verified? $ and (hmac-sha256-verify-text |http-secret (:path req) mac) (constant-time-eq-text (:path req) (:path req))
+                if verified?
+                  Result :ok $ HttpResponse :status 200 :headers ([]) :body (HttpBody :bytes mac)
+                  Result :ok $ HttpResponse :status 401 :headers ([]) :body (HttpBody :text |unauthorized)
+          :schema $ quote $ Fn HttpRequest (-> (Result HttpResponse String))
+        |reload! $ %{} :CodeEntry (:doc |) (:examples $ [])
+          :code $ quote
+            defn reload! () &unit
+          :schema $ quote $ Fn (-> Unit)
+      :ns $ %{} :NsEntry (:doc |)
+        :code $ quote
+          ns std-http-smoke.main
+            :require
+              calcit.std.crypto.wit :refer $ hmac-sha256-text hmac-sha256-verify-text constant-time-eq-text
+EOF
+
+echo "==> 4. Compose WASI 0.2 HTTP component via calcit wasi --world http (calcit.std.crypto.wit)"
+"$CALCIT_BIN" "$TMP_DIR/http-smoke.cirru" wasi \
+  --world http \
+  -o "$TMP_DIR/http-program.wasm" \
+  --compose "calcit:std-crypto/ops@0.1.0=$CRYPTO_COMPONENT"
+
+if command -v wasm-tools >/dev/null 2>&1; then
+  wasm-tools validate --features all "$TMP_DIR/http-program.wasm"
+  HTTP_WIT_SUMMARY="$(wasm-tools component wit "$TMP_DIR/http-program.wasm")"
+  if [[ "$HTTP_WIT_SUMMARY" != *"export wasi:http/incoming-handler@0.2.12;"* ]]; then
+    echo "error: composed WASI HTTP component missing export wasi:http/incoming-handler@0.2.12" >&2
+    echo "$HTTP_WIT_SUMMARY" >&2
+    exit 1
+  fi
+  if [[ "$HTTP_WIT_SUMMARY" == *"import calcit:std-crypto/ops@0.1.0;"* ]]; then
+    echo "error: composed WASI HTTP component left calcit:std-crypto/ops@0.1.0 unsatisfied" >&2
+    echo "$HTTP_WIT_SUMMARY" >&2
+    exit 1
+  fi
+  echo "Validated composed WASI 0.2 HTTP component (wasi:http/incoming-handler@0.2.12)"
+fi
+
 HOST_DYLIB="${CALCIT_WASI_HOST_DYLIB:-}"
 if [[ -z "$HOST_DYLIB" ]]; then
   for candidate in \
     "$ROOT_DIR/.calcit/modules/calcit_wasmtime/dylibs/libcalcit_wasmtime.dylib" \
     "$ROOT_DIR/.calcit/modules/calcit_wasmtime/dylibs/libcalcit_wasmtime.so" \
+    "$ROOT_DIR/../calcit_wasmtime/dylibs/libcalcit_wasmtime.dylib" \
+    "$ROOT_DIR/../calcit_wasmtime/dylibs/libcalcit_wasmtime.so" \
     "$HOME/.config/calcit/modules/calcit_wasmtime/dylibs/libcalcit_wasmtime.dylib" \
     "$HOME/.config/calcit/modules/calcit_wasmtime/dylibs/libcalcit_wasmtime.so"; do
     if [[ -f "$candidate" ]]; then
@@ -272,7 +411,7 @@ match (utc-parts (assert-type 1700000000123 Int64))
   fi
 
   if [[ "$RUN_STRICT_NOMINAL_DATE_PARTS" == "1" ]]; then
-    echo "==> 4. Execute Native calcit_wasmtime auto-bridge regression with strict nominal DateParts check ($HOST_DYLIB)"
+    echo "==> 5. Execute Native calcit_wasmtime auto-bridge regression with strict nominal DateParts check ($HOST_DYLIB)"
     DATE_PARTS_IMPORT="calcit.std.date.wit :refer \$ DateParts format-utc format-offset to-rfc3339-utc parse-rfc3339-ms utc-parts offset-parts"
     DATE_PARTS_ASSERTIONS='    match (utc-parts ts)
       (:ok parts)
@@ -301,7 +440,7 @@ match (utc-parts (assert-type 1700000000123 Int64))
           assert= (assert-type 2 UInt32) (:weekday-mon0 parts8)
       (:err err) (raise $ str "|unexpected offset-parts error: " err)'
   else
-    echo "==> 4. Execute Native calcit_wasmtime auto-bridge regression in 0.80.4 compat mode ($HOST_DYLIB; strict nominal DateParts enforces on >= 0.80.5)"
+    echo "==> 5. Execute Native calcit_wasmtime auto-bridge regression in 0.80.4 compat mode ($HOST_DYLIB; strict nominal DateParts enforces on >= 0.80.5)"
     DATE_PARTS_IMPORT="calcit.std.date.wit :refer \$ format-utc format-offset to-rfc3339-utc parse-rfc3339-ms utc-parts offset-parts"
     DATE_PARTS_ASSERTIONS='    match (utc-parts ts)
       (:ok parts)
@@ -337,6 +476,7 @@ ns eval.wit-regression
     calcit.std.hash.wit :refer \$ md5 md5-bytes sha256 sha256-bytes
     $DATE_PARTS_IMPORT
     calcit.std.compress.wit :refer \$ gzip-compress gzip-decompress deflate-compress deflate-decompress gzip-compress-text gzip-decompress-text
+    calcit.std.crypto.wit :refer \$ argon2id-hash argon2id-hash-text argon2id-verify argon2id-verify-text pbkdf2-hmac-sha256 hmac-sha256 hmac-sha256-text hmac-sha256-verify hmac-sha256-verify-text constant-time-eq constant-time-eq-text ed25519-public-key ed25519-sign ed25519-verify chacha20-poly1305-seal chacha20-poly1305-open
 do
   assert= |d41d8cd98f00b204e9800998ecf8427e (md5 |)
   assert= |5d41402abc4b2a76b9719d911017c592 (md5 |hello)
@@ -428,8 +568,75 @@ $DATE_PARTS_ASSERTIONS
     match (gzip-decompress-text bomb-gz small-limit)
       (:ok v) (raise \$ str \"|expected gzip-decompress-text max-bytes overflow to return :err, got: \" v)
       (:err err) (assert= true (.includes? err \"|exceeds max-bytes limit\"))
+  let
+      salt16 \$ .to-utf8-bytes |0123456789abcdef
+      short-salt \$ .to-utf8-bytes |short7!
+      pbkdf2-expected \$ &buffer 174 77 12 149 175 107 70 211 45 10 223 249 40 240 109 208 42 48 63 142 243 194 81 223 214 226 216 90 149 71 76 67
+      hmac-expected \$ &buffer 91 220 193 70 191 96 117 78 106 4 36 38 8 149 117 199 90 0 63 8 157 39 57 131 157 236 88 185 100 236 56 67
+      hmac-bad \$ &buffer 91 220 193 70 191 96 117 78 106 4 36 38 8 149 117 199 90 0 63 8 157 39 57 131 157 236 88 185 100 236 56 66
+      ed-seed \$ &buffer 157 97 177 157 239 253 90 96 186 132 74 244 146 236 44 196 68 73 197 105 123 50 105 25 112 59 172 3 28 174 127 96
+      ed-expected-pk \$ &buffer 215 90 152 1 130 177 10 183 213 75 254 211 201 100 7 58 14 225 114 243 218 166 35 37 175 2 26 104 247 7 81 26
+      ed-msg \$ .to-utf8-bytes \"|calcit signed payload\"
+      ed-tampered-msg \$ .to-utf8-bytes \"|tampered payload\"
+      aead-key \$ .to-utf8-bytes |0123456789abcdef0123456789abcdef
+      aead-nonce \$ .to-utf8-bytes |unique-nonce
+      aead-aad \$ .to-utf8-bytes |tenant:calcit
+      aead-wrong-aad \$ .to-utf8-bytes |tenant:other
+      aead-plain \$ .to-utf8-bytes \"|confidential message 你好\"
+    match (argon2id-hash-text \"|correct horse battery staple\" salt16)
+      (:ok phc)
+        do
+          assert= true (.starts-with? phc \"|\$argon2id\$v=19\$m=19456,t=2,p=1\$\")
+          assert= (Result :ok true) (argon2id-verify-text \"|correct horse battery staple\" phc)
+          assert= (Result :ok false) (argon2id-verify-text \"|wrong password\" phc)
+          assert= (Result :ok true) (argon2id-verify (.to-utf8-bytes \"|correct horse battery staple\") phc)
+          assert= (Result :ok false) (argon2id-verify (.to-utf8-bytes \"|wrong password\") phc)
+      (:err err) (raise \$ str \"|unexpected argon2id-hash-text error: \" err)
+    match (argon2id-hash (.to-utf8-bytes |pw) short-salt)
+      (:ok v) (raise \$ str \"|expected short argon2id salt to return :err, got: \" v)
+      (:err err) (assert= true (> (count err) 0))
+    match (argon2id-verify-text |pw |not-a-phc-string)
+      (:ok v) (raise \$ str \"|expected malformed PHC string to return :err, got: \" v)
+      (:err err) (assert= true (> (count err) 0))
+    assert= (Result :ok pbkdf2-expected) (pbkdf2-hmac-sha256 (.to-utf8-bytes |password) (.to-utf8-bytes |salt) (assert-type 2 UInt32) (assert-type 32 UInt32))
+    match (pbkdf2-hmac-sha256 (.to-utf8-bytes |password) (.to-utf8-bytes |salt) (assert-type 0 UInt32) (assert-type 32 UInt32))
+      (:ok _) (raise \"|expected pbkdf2 iterations=0 to return :err\")
+      (:err err) (assert= true (> (count err) 0))
+    assert= hmac-expected (hmac-sha256 (.to-utf8-bytes |Jefe) (.to-utf8-bytes \"|what do ya want for nothing?\"))
+    assert= hmac-expected (hmac-sha256-text |Jefe \"|what do ya want for nothing?\")
+    assert= true (hmac-sha256-verify (.to-utf8-bytes |Jefe) (.to-utf8-bytes \"|what do ya want for nothing?\") hmac-expected)
+    assert= false (hmac-sha256-verify (.to-utf8-bytes |Jefe) (.to-utf8-bytes \"|what do ya want for nothing?\") hmac-bad)
+    assert= true (hmac-sha256-verify-text |Jefe \"|what do ya want for nothing?\" hmac-expected)
+    assert= false (hmac-sha256-verify-text |Jefe \"|what do ya want for nothing?\" hmac-bad)
+    assert= true (constant-time-eq (&buffer 1 2 3 4) (&buffer 1 2 3 4))
+    assert= false (constant-time-eq (&buffer 1 2 3 4) (&buffer 1 2 3 5))
+    assert= false (constant-time-eq (&buffer 1 2 3 4) (&buffer 1 2 3))
+    assert= true (constant-time-eq-text |secret-token |secret-token)
+    assert= false (constant-time-eq-text |secret-token |secret-tokeN)
+    assert= false (constant-time-eq-text |secret-token |secret)
+    assert= (Result :ok ed-expected-pk) (ed25519-public-key ed-seed)
+    match (ed25519-sign ed-seed ed-msg)
+      (:ok sig)
+        do
+          assert= (Result :ok true) (ed25519-verify ed-expected-pk ed-msg sig)
+          assert= (Result :ok false) (ed25519-verify ed-expected-pk ed-tampered-msg sig)
+      (:err err) (raise \$ str \"|unexpected ed25519-sign error: \" err)
+    match (ed25519-public-key (&buffer 1 2 3))
+      (:ok _) (raise \"|expected invalid ed25519 seed length to return :err\")
+      (:err err) (assert= true (> (count err) 0))
+    match (chacha20-poly1305-seal aead-key aead-nonce aead-aad aead-plain)
+      (:ok sealed)
+        do
+          assert= (Result :ok aead-plain) (chacha20-poly1305-open aead-key aead-nonce aead-aad sealed)
+          match (chacha20-poly1305-open aead-key aead-nonce aead-wrong-aad sealed)
+            (:ok _) (raise \"|expected tampered AAD to return :err\")
+            (:err err) (assert= true (> (count err) 0))
+          match (chacha20-poly1305-open aead-key aead-nonce aead-aad aead-key)
+            (:ok _) (raise \"|expected tampered ciphertext to return :err\")
+            (:err err) (assert= true (> (count err) 0))
+      (:err err) (raise \$ str \"|unexpected chacha20-poly1305-seal error: \" err)
   println |native-wit-regression-passed!
 "
 else
-  echo "==> 4. Skip Native calcit_wasmtime bridge (set CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.{dylib,so} to enable)"
+  echo "==> 5. Skip Native calcit_wasmtime bridge (set CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.{dylib,so} to enable)"
 fi
