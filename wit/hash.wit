@@ -1,0 +1,19 @@
+package calcit:std-hash@0.1.0;
+
+interface ops {
+  /// Calculate lowercase 32-character hexadecimal MD5 checksum of a UTF-8 string.
+  md5: func(input: string) -> string;
+
+  /// Calculate lowercase 32-character hexadecimal MD5 checksum of raw bytes.
+  md5-bytes: func(input: list<u8>) -> string;
+
+  /// Calculate lowercase 64-character hexadecimal SHA-256 digest of a UTF-8 string.
+  sha256: func(input: string) -> string;
+
+  /// Calculate lowercase 64-character hexadecimal SHA-256 digest of raw bytes.
+  sha256-bytes: func(input: list<u8>) -> string;
+}
+
+world std-hash-ops {
+  export ops;
+}

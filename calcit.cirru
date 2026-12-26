@@ -2084,6 +2084,26 @@
         quote $ ns calcit.std.hash $ :require
           calcit.std.$meta :refer $ calcit-dirname
           calcit.std.util :refer $ get-dylib-path decode-string
+    'calcit.std.hash.wit $ %{} 'FileEntry
+      :defs $ {}
+        'md5 $ %{} 'CodeEntry
+          :doc "|Calculate lowercase 32-character hexadecimal MD5 checksum of a UTF-8 string via the portable WASI Component."
+          :code $ quote $ defwasm-import md5 (input) |calcit:std-hash/ops@0.1.0 |md5
+          :schema $ quote $ Fn String (-> String)
+        'md5-bytes $ %{} 'CodeEntry
+          :doc "|Calculate lowercase 32-character hexadecimal MD5 checksum of raw bytes via the portable WASI Component."
+          :code $ quote $ defwasm-import md5-bytes (input) |calcit:std-hash/ops@0.1.0 |md5-bytes
+          :schema $ quote $ Fn Buffer (-> String)
+        'sha256 $ %{} 'CodeEntry
+          :doc "|Calculate lowercase 64-character hexadecimal SHA-256 digest of a UTF-8 string via the portable WASI Component."
+          :code $ quote $ defwasm-import sha256 (input) |calcit:std-hash/ops@0.1.0 |sha256
+          :schema $ quote $ Fn String (-> String)
+        'sha256-bytes $ %{} 'CodeEntry
+          :doc "|Calculate lowercase 64-character hexadecimal SHA-256 digest of raw bytes via the portable WASI Component."
+          :code $ quote $ defwasm-import sha256-bytes (input) |calcit:std-hash/ops@0.1.0 |sha256-bytes
+          :schema $ quote $ Fn Buffer (-> String)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.hash.wit
     'calcit.std.path $ %{} 'FileEntry
       :defs $ {}
         'find-ext-dot-index $ %{} 'CodeEntry

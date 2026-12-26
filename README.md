@@ -15,6 +15,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 - `calcit.std.crypto`：纯 Static Core FIPS 180-4 `sha256`/`sha256-bytes` 与 RFC 4231 `hmac-sha256`/`hmac-sha256-bytes`（Native / JS / WASM / WASI）。
 - `calcit.std.utc-date`：基于 Howard Hinnant 整数历法算法的 `UtcDateTime` 结构体、`from-epoch-ms`、`to-epoch-ms`、`format-iso8601`、`parse-iso8601`、`add-ms`、`diff-ms`（Native / JS / WASM / WASI），以及调用核心 `unix-time-ms` 的 `now-utc!`（Native / JS / WASI Preview 1）。
 - `calcit.std.rand`：基于核心 `secure-random-bytes` 的纯 Calcit 密码学随机数与标识符生成（`rand-float!`、`rand`、`rand-int`、`rand-between`、`rand-shift`、`rand-nth`、`rand-hex-color!`、`nanoid!`、`uuid-v4!`；零 Rust dylib，支持 Native / JS / WASI 0.3）。
+- `calcit.std.hash.wit`：基于预构建便携 WIT Component（`components/calcit-std-hash.wasm`，`calcit:std-hash/ops@0.1.0`）的哈希绑定（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`；零 `build.sh` / 零 `rustc`，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
 
 ### Native 宿主能力命名空间（依赖 `libcalcit_std` dylib）
 
@@ -27,7 +28,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 
 ## 对使用者的影响
 
-当前源码模块版本 **0.3.3** 配对正式 Calcit **0.78.0**（已发布 **0.3.2** 配对 **0.76.1**）；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用者应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
+当前源码模块版本 **0.4.0** 配对正式 Calcit **>=0.80.1**，新增零 `build.sh` / 零 `rustc` 的预构建便携 WIT Component 命名空间 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
 
 `join-path` 接收 `List String` 参数（配合 Calcit 0.65.0 移除用户函数变长 `& args`）。进程输出、日期和文件系统接口沿用现有类型。
 `calcit-bindgen 0.1.13` 随模块版本重新生成 MD5 绑定，接口差异检查确认 C-safe ABI 兼容。
@@ -347,6 +348,55 @@ interval-task.cancel-with! :shutdown
 ```cirru
 calcit.std.hash/md5 |content
 ```
+
+### Portable WASI 0.3 / WIT Component（零 `build.sh` / 零 `rustc`）
+
+本仓库在 `components/calcit-std-hash.wasm` 预构建了纯计算（`:capabilities $ #{} :pure`、零 WASI 导入）的便携 WIT Component，实现 `wit/hash.wit` 中的 `calcit:std-hash/ops@0.1.0` 接口（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`，其中 `list<u8>` 直接映射为 Calcit `Buffer`），并在 `deps.cirru` 的 `:wasi-components` 中附带 SHA-256 校验摘要，同时在 `calcit.std.hash.wit` 命名空间与 `generated/bindings.cirru` 中提供完整类型覆盖的 `defwasm-import` 绑定。
+
+WASI 0.3 与 Native `calcit_wasmtime` 消费方均无需执行 `build.sh`，也无需本地安装 `rustc`：
+
+1. 在消费方 `deps.cirru` 中依赖 `calcit-lang/calcit.std` 并运行 `caps`（`caps verify` 自动校验 `components/calcit-std-hash.wasm` 的 SHA-256 与 Component 二进制格式）。
+2. 在消费方 `calcit.cirru` 的 `:modules` 中引入 `calcit.std` 的 `calcit.cirru`，直接导入 `calcit.std.hash.wit`：
+
+```cirru.no-check
+ns app.main $ :require
+  calcit.std.hash.wit :refer $ md5 md5-bytes sha256 sha256-bytes
+
+defn main! ()
+  assert= |5d41402abc4b2a76b9719d911017c592 (md5 |hello)
+  assert= |7eca689f0d3389d9dea66ae112e5cfd7 (md5 |你好)
+  assert= |5d41402abc4b2a76b9719d911017c592 (md5-bytes (&buffer 104 101 108 108 111))
+  assert= |2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 (sha256 |hello)
+  assert= |2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824 (sha256-bytes (&buffer 104 101 108 108 111))
+```
+
+3. 使用 `calcit wasi` 组合为自包含 WASI 0.3 Component（可通过 `--compose calcit:std-hash/ops@0.1.0=components/calcit-std-hash.wasm` 显式组合或由 `:wasi-components` 发现），再交由 Wasmtime 执行：
+
+```bash
+calcit calcit.cirru wasi -o program.wasm --compose calcit:std-hash/ops@0.1.0=components/calcit-std-hash.wasm
+wasmtime run -S p3 -W component-model-more-async-builtins=y -W component-model-async-stackful=y program.wasm
+```
+
+4. 在 Native 后端通过 `calcit_wasmtime` 自动桥接透明调用同一个 WIT Component（无需构建 `libcalcit_std`）：
+
+```bash
+CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.dylib calcit eval --dep ./calcit.cirru '
+ns eval.demo
+  :require
+    calcit.std.hash.wit :refer $ md5 md5-bytes sha256 sha256-bytes
+do
+  println (md5 |hello)
+  println (sha256-bytes (&buffer 104 101 108 108 111))
+'
+```
+
+运行双后端（WASI 0.3 组合 + Native `calcit_wasmtime` 自动桥接）回归验证：
+
+```bash
+CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.dylib ./scripts/check-wasi-component.sh
+```
+
+维护者在修改 `wit/hash.wit` 或 `wasi-component/` 后可运行 `./scripts/build-component.sh` 重新构建并更新 SHA-256，以及使用 `calcit-bindgen import-wit wit/hash.wit --interface calcit:std-hash/ops@0.1.0 --ns calcit.std.hash.wit --out generated` 刷新参考绑定。
 
 ```cirru
 calcit.std.path/join-path $ [] |a |b |c
