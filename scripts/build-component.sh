@@ -6,23 +6,40 @@ cd "$ROOT_DIR"
 
 mkdir -p components
 
-cargo build \
-  --manifest-path wasi-component/Cargo.toml \
-  --locked \
-  --target wasm32-unknown-unknown \
-  --release
+sha256_file() {
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    sha256sum "$1" | awk '{print $1}'
+  fi
+}
 
-wasm-tools component new \
+build_component() {
+  local manifest="$1"
+  local core_wasm="$2"
+  local out_wasm="$3"
+
+  cargo build \
+    --manifest-path "$manifest" \
+    --locked \
+    --target wasm32-unknown-unknown \
+    --release
+
+  wasm-tools component new "$core_wasm" -o "$out_wasm"
+  wasm-tools validate --features all "$out_wasm"
+
+  local sha
+  sha="$(sha256_file "$out_wasm")"
+  echo "Built $out_wasm ($(wc -c < "$out_wasm" | tr -d ' ') bytes)"
+  echo "sha256: $sha"
+}
+
+build_component \
+  wasi-component/Cargo.toml \
   wasi-component/target/wasm32-unknown-unknown/release/calcit_std_hash_wasi_component.wasm \
-  -o components/calcit-std-hash.wasm
+  components/calcit-std-hash.wasm
 
-wasm-tools validate --features all components/calcit-std-hash.wasm
-
-if command -v shasum >/dev/null 2>&1; then
-  SHA256="$(shasum -a 256 components/calcit-std-hash.wasm | awk '{print $1}')"
-else
-  SHA256="$(sha256sum components/calcit-std-hash.wasm | awk '{print $1}')"
-fi
-
-echo "Built components/calcit-std-hash.wasm ($(wc -c < components/calcit-std-hash.wasm | tr -d ' ') bytes)"
-echo "sha256: $SHA256"
+build_component \
+  wasi-date-component/Cargo.toml \
+  wasi-date-component/target/wasm32-unknown-unknown/release/calcit_std_date_wasi_component.wasm \
+  components/calcit-std-date.wasm

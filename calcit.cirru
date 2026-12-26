@@ -1252,6 +1252,44 @@
         quote $ ns calcit.std.date $ :require
           calcit.std.$meta :refer $ calcit-dirname
           calcit.std.util :refer $ get-dylib-path decode-number decode-string decode-tag-number-map
+    'calcit.std.date.wit $ %{} 'FileEntry
+      :defs $ {}
+        'DateParts $ %{} 'CodeEntry
+          :doc "|Calendar date and time fields extracted from a Unix epoch millisecond timestamp."
+          :code $ quote $ defstruct DateParts (:year Int32) (:month UInt32) (:day UInt32) (:hour UInt32) (:minute UInt32) (:second UInt32) (:millisecond UInt32) (:weekday-mon0 UInt32)
+          :schema $ quote StructDef
+        'format-offset $ %{} 'CodeEntry
+          :doc "|Format a Unix epoch millisecond timestamp at a fixed timezone offset (minutes east of UTC, strictly between -1440 and 1440, e.g. 480 for UTC+08:00) using a chrono strftime pattern."
+          :code $ quote $ defwasm-import format-offset (timestamp-ms offset-minutes pattern) |calcit:std-date/ops@0.1.0 |format-offset
+          :schema $ quote $ Fn Int64 Int32 String
+            -> $ Result String String
+        'format-utc $ %{} 'CodeEntry
+          :doc "|Format a Unix epoch millisecond timestamp in UTC (+00:00) using a chrono strftime pattern."
+          :code $ quote $ defwasm-import format-utc (timestamp-ms pattern) |calcit:std-date/ops@0.1.0 |format-utc
+          :schema $ quote $ Fn Int64 String
+            -> $ Result String String
+        'offset-parts $ %{} 'CodeEntry
+          :doc "|Extract calendar fields at a fixed timezone offset (minutes east of UTC, strictly between -1440 and 1440, e.g. 480 for UTC+08:00) from a Unix epoch millisecond timestamp."
+          :code $ quote $ defwasm-import offset-parts (timestamp-ms offset-minutes) |calcit:std-date/ops@0.1.0 |offset-parts
+          :schema $ quote $ Fn Int64 Int32
+            -> $ Result DateParts String
+        'parse-rfc3339-ms $ %{} 'CodeEntry
+          :doc "|Parse an RFC 3339 timestamp string (Z or explicit +/-HH:MM offset) into Unix epoch milliseconds."
+          :code $ quote $ defwasm-import parse-rfc3339-ms (text) |calcit:std-date/ops@0.1.0 |parse-rfc3339-ms
+          :schema $ quote $ Fn String
+            -> $ Result Int64 String
+        'to-rfc3339-utc $ %{} 'CodeEntry
+          :doc "|Format a Unix epoch millisecond timestamp as a canonical UTC RFC 3339 string (YYYY-MM-DDTHH:MM:SS.sssZ)."
+          :code $ quote $ defwasm-import to-rfc3339-utc (timestamp-ms) |calcit:std-date/ops@0.1.0 |to-rfc3339-utc
+          :schema $ quote $ Fn Int64
+            -> $ Result String String
+        'utc-parts $ %{} 'CodeEntry
+          :doc "|Extract UTC (+00:00) calendar fields from a Unix epoch millisecond timestamp."
+          :code $ quote $ defwasm-import utc-parts (timestamp-ms) |calcit:std-date/ops@0.1.0 |utc-parts
+          :schema $ quote $ Fn Int64
+            -> $ Result DateParts String
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.date.wit
     'calcit.std.encoding $ %{} 'FileEntry
       :defs $ {}
         'b64-char-val $ %{} 'CodeEntry (:doc "|Internal Base64/Base64URL sextet decoder.")

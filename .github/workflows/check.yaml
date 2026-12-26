@@ -54,7 +54,7 @@ jobs:
           calcit calcit.cirru analyze weak-types --only schema-dynamic,code-dynamic --intent unresolved --summary-only --format json
           calcit calcit.cirru analyze weak-types --only deprecated-call --summary-only --format json
           calcit calcit.cirru analyze weak-types --only legacy-migration --summary-only --format json
-          calcit calcit.cirru --check-only --ns calcit.std.fs --ns calcit.std.date --ns calcit.std.hash --ns calcit.std.hash.wit --ns calcit.std.path --ns calcit.std.process --ns calcit.std.rand --ns calcit.std.time --ns calcit.std.util --ns calcit.std.encoding --ns calcit.std.crypto --ns calcit.std.utc-date --format edn
+          calcit calcit.cirru --check-only --ns calcit.std.fs --ns calcit.std.date --ns calcit.std.date.wit --ns calcit.std.hash --ns calcit.std.hash.wit --ns calcit.std.path --ns calcit.std.process --ns calcit.std.rand --ns calcit.std.time --ns calcit.std.util --ns calcit.std.encoding --ns calcit.std.crypto --ns calcit.std.utc-date --format edn
           calcit --entry js-process calcit.cirru --check-only --ns calcit.std.process.js --format edn
           calcit --entry browser-process calcit.cirru --check-only --ns calcit.std.process.js --format edn
           calcit calcit.cirru --check-only --static-core --ns calcit.std.pure --ns calcit.std.path --ns calcit.std.cirru-edn --ns calcit.std.encoding --ns calcit.std.crypto --format edn
