@@ -1073,6 +1073,93 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.crypto $ :require
           calcit.std.pure :refer $ add32 ushr32 string->utf8-bytes bytes->hex
+    'calcit.std.crypto.wit $ %{} 'FileEntry
+      :defs $ {}
+        'argon2id-hash $ %{} 'CodeEntry
+          :doc "|Hash a password with Argon2id (m=19456 KiB, t=2, p=1) and caller-supplied salt (>= 8 bytes), returning a PHC string."
+          :code $ quote $ defwasm-import argon2id-hash (password salt) |calcit:std-crypto/ops@0.1.0 |argon2id-hash
+          :schema $ quote $ Fn Buffer Buffer
+            -> $ Result String String
+        'argon2id-hash-text $ %{} 'CodeEntry
+          :doc "|Hash a UTF-8 password string with Argon2id (m=19456 KiB, t=2, p=1) and caller-supplied salt (>= 8 bytes), returning a PHC string."
+          :code $ quote $ defn argon2id-hash-text (password salt)
+            fn-type $ Fn String Buffer $ -> (Result String String)
+            argon2id-hash (.to-utf8-bytes password) salt
+          :schema $ quote $ Fn String Buffer
+            -> $ Result String String
+        'argon2id-verify $ %{} 'CodeEntry
+          :doc "|Verify a password against an Argon2id PHC string in constant time."
+          :code $ quote $ defwasm-import argon2id-verify (password phc-hash) |calcit:std-crypto/ops@0.1.0 |argon2id-verify
+          :schema $ quote $ Fn Buffer String
+            -> $ Result Bool String
+        'argon2id-verify-text $ %{} 'CodeEntry
+          :doc "|Verify a UTF-8 password string against an Argon2id PHC string in constant time."
+          :code $ quote $ defn argon2id-verify-text (password phc-hash)
+            fn-type $ Fn String String $ -> (Result Bool String)
+            argon2id-verify (.to-utf8-bytes password) phc-hash
+          :schema $ quote $ Fn String String
+            -> $ Result Bool String
+        'chacha20-poly1305-open $ %{} 'CodeEntry
+          :doc "|Decrypt ChaCha20-Poly1305 `ciphertext` (32-byte key, 12-byte nonce, AAD), returning plaintext on authentic tag."
+          :code $ quote $ defwasm-import chacha20-poly1305-open (key32 nonce12 aad ciphertext) |calcit:std-crypto/ops@0.1.0 |chacha20-poly1305-open
+          :schema $ quote $ Fn Buffer Buffer Buffer Buffer
+            -> $ Result Buffer String
+        'chacha20-poly1305-seal $ %{} 'CodeEntry
+          :doc "|Encrypt `plaintext` with ChaCha20-Poly1305 (32-byte key, 12-byte nonce, AAD), returning ciphertext || 16-byte tag."
+          :code $ quote $ defwasm-import chacha20-poly1305-seal (key32 nonce12 aad plaintext) |calcit:std-crypto/ops@0.1.0 |chacha20-poly1305-seal
+          :schema $ quote $ Fn Buffer Buffer Buffer Buffer
+            -> $ Result Buffer String
+        'constant-time-eq $ %{} 'CodeEntry
+          :doc "|Compare two byte buffers in constant time (returns false immediately only when lengths differ, constant-time across bytes when equal length)."
+          :code $ quote $ defwasm-import constant-time-eq (a b) |calcit:std-crypto/ops@0.1.0 |constant-time-eq
+          :schema $ quote $ Fn Buffer Buffer (-> Bool)
+        'constant-time-eq-text $ %{} 'CodeEntry
+          :doc "|Compare two UTF-8 strings by their raw byte representations in constant time."
+          :code $ quote $ defn constant-time-eq-text (a b)
+            fn-type $ Fn String String $ -> Bool
+            constant-time-eq (.to-utf8-bytes a) (.to-utf8-bytes b)
+          :schema $ quote $ Fn String String (-> Bool)
+        'ed25519-public-key $ %{} 'CodeEntry
+          :doc "|Derive 32-byte Ed25519 public key from 32-byte secret seed."
+          :code $ quote $ defwasm-import ed25519-public-key (seed32) |calcit:std-crypto/ops@0.1.0 |ed25519-public-key
+          :schema $ quote $ Fn Buffer
+            -> $ Result Buffer String
+        'ed25519-sign $ %{} 'CodeEntry
+          :doc "|Sign `message` with 32-byte Ed25519 secret seed, returning 64-byte signature."
+          :code $ quote $ defwasm-import ed25519-sign (seed32 message) |calcit:std-crypto/ops@0.1.0 |ed25519-sign
+          :schema $ quote $ Fn Buffer Buffer
+            -> $ Result Buffer String
+        'ed25519-verify $ %{} 'CodeEntry
+          :doc "|Verify 64-byte Ed25519 signature against 32-byte public key and `message`."
+          :code $ quote $ defwasm-import ed25519-verify (pubkey32 message sig64) |calcit:std-crypto/ops@0.1.0 |ed25519-verify
+          :schema $ quote $ Fn Buffer Buffer Buffer
+            -> $ Result Bool String
+        'hmac-sha256 $ %{} 'CodeEntry (:doc "|Compute 32-byte HMAC-SHA256 MAC.")
+          :code $ quote $ defwasm-import hmac-sha256 (key data) |calcit:std-crypto/ops@0.1.0 |hmac-sha256
+          :schema $ quote $ Fn Buffer Buffer (-> Buffer)
+        'hmac-sha256-text $ %{} 'CodeEntry
+          :doc "|Compute 32-byte HMAC-SHA256 MAC over a UTF-8 key string and UTF-8 data string."
+          :code $ quote $ defn hmac-sha256-text (key data)
+            fn-type $ Fn String String $ -> Buffer
+            hmac-sha256 (.to-utf8-bytes key) (.to-utf8-bytes data)
+          :schema $ quote $ Fn String String (-> Buffer)
+        'hmac-sha256-verify $ %{} 'CodeEntry
+          :doc "|Verify 32-byte HMAC-SHA256 MAC in constant time."
+          :code $ quote $ defwasm-import hmac-sha256-verify (key data expected-mac) |calcit:std-crypto/ops@0.1.0 |hmac-sha256-verify
+          :schema $ quote $ Fn Buffer Buffer Buffer (-> Bool)
+        'hmac-sha256-verify-text $ %{} 'CodeEntry
+          :doc "|Verify 32-byte HMAC-SHA256 MAC against a UTF-8 key string and UTF-8 data string in constant time."
+          :code $ quote $ defn hmac-sha256-verify-text (key data expected-mac)
+            fn-type $ Fn String String Buffer $ -> Bool
+            hmac-sha256-verify (.to-utf8-bytes key) (.to-utf8-bytes data) expected-mac
+          :schema $ quote $ Fn String String Buffer (-> Bool)
+        'pbkdf2-hmac-sha256 $ %{} 'CodeEntry
+          :doc "|Derive `out-len` (1..=1024) bytes using PBKDF2-HMAC-SHA256 with `iterations` (1..=1000000)."
+          :code $ quote $ defwasm-import pbkdf2-hmac-sha256 (password salt iterations out-len) |calcit:std-crypto/ops@0.1.0 |pbkdf2-hmac-sha256
+          :schema $ quote $ Fn Buffer Buffer UInt32 UInt32
+            -> $ Result Buffer String
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.crypto.wit
     'calcit.std.date $ %{} 'FileEntry
       :defs $ {}
         'Date0 $ %{} 'CodeEntry

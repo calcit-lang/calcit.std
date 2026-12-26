@@ -1,11 +1,16 @@
 {} (:calcit-version |>=0.80.1)
-  :version |0.6.0
+  :version |0.7.0
   :dependencies $ {}
   :wasi-components $ {}
     |calcit:std-compress/ops@0.1.0 $ {}
       :component |components/calcit-std-compress.wasm
       :wit |wit/compress.wit
       :sha256 |c2b02fef263d8aeb0b35b1e9f5cf38c3246abfee3b27157054a5b831e927954c
+      :capabilities $ #{} :pure
+    |calcit:std-crypto/ops@0.1.0 $ {}
+      :component |components/calcit-std-crypto.wasm
+      :wit |wit/crypto.wit
+      :sha256 |0fb4b1482607591776ce1c7fbc54acf70d435ae9fa804f9784cc06c194f8a982
       :capabilities $ #{} :pure
     |calcit:std-date/ops@0.1.0 $ {}
       :component |components/calcit-std-date.wasm

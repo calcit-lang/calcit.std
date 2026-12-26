@@ -18,6 +18,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 - `calcit.std.hash.wit`：基于预构建便携 WIT Component（`components/calcit-std-hash.wasm`，`calcit:std-hash/ops@0.1.0`）的哈希绑定（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`；零 `build.sh` / 零 `rustc`，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
 - `calcit.std.date.wit`：基于预构建便携 WIT Component（`components/calcit-std-date.wasm`，`calcit:std-date/ops@0.1.0`）的确定性日期时间绑定（`DateParts`、`format-utc`、`format-offset`、`to-rfc3339-utc`、`parse-rfc3339-ms`、`utc-parts`、`offset-parts`；零 `build.sh` / 零 `rustc`、零 WASI 时钟导入，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
 - `calcit.std.compress.wit`：基于预构建便携 WIT Component（`components/calcit-std-compress.wasm`，`calcit:std-compress/ops@0.1.0`）的有界压缩与解压绑定（`gzip-compress`、`gzip-decompress`、`deflate-compress`、`deflate-decompress`、`gzip-compress-text`、`gzip-decompress-text`；零 `build.sh` / 零 `rustc`、零 C 依赖、零 WASI 导入，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
+- `calcit.std.crypto.wit`：基于预构建便携零导入 WIT Component（`components/calcit-std-crypto.wasm`，`calcit:std-crypto/ops@0.1.0`）的密码学绑定（Argon2id `argon2id-hash`/`argon2id-verify`/`argon2id-hash-text`/`argon2id-verify-text`、PBKDF2-HMAC-SHA256 `pbkdf2-hmac-sha256`、HMAC-SHA256 `hmac-sha256`/`hmac-sha256-verify`/`hmac-sha256-text`/`hmac-sha256-verify-text`、常量时间比较 `constant-time-eq`/`constant-time-eq-text`、Ed25519 密钥派生与签名验签 `ed25519-public-key`/`ed25519-sign`/`ed25519-verify`、ChaCha20-Poly1305 AEAD `chacha20-poly1305-seal`/`chacha20-poly1305-open`；零 `build.sh` / 零 `rustc`、零 C 依赖、零 WASI/OS-RNG 导入，支持 WASI 0.3 `command`、WASI 0.2 `http` 与 Native `calcit_wasmtime` 自动桥接）。
 
 ### Native 宿主能力命名空间（依赖 `libcalcit_std` dylib）
 
@@ -30,7 +31,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 
 ## 对使用者的影响
 
-当前源码模块版本 **0.6.0** 配对正式 Calcit **>=0.80.1**，在 **0.5.0** 的 `calcit.std.date.wit`（`components/calcit-std-date.wasm`）与 **0.4.0** 的 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）基础上新增独立预构建便携压缩 WIT Component 命名空间 `calcit.std.compress.wit`（`components/calcit-std-compress.wasm`）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
+当前源码模块版本 **0.7.0** 配对正式 Calcit **>=0.80.1**，在 **0.6.0** 的 `calcit.std.compress.wit`（`components/calcit-std-compress.wasm`）、**0.5.0** 的 `calcit.std.date.wit`（`components/calcit-std-date.wasm`）与 **0.4.0** 的 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）基础上新增独立预构建零导入密码学 WIT Component 命名空间 `calcit.std.crypto.wit`（`components/calcit-std-crypto.wasm`）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
 
 `join-path` 接收 `List String` 参数（配合 Calcit 0.65.0 移除用户函数变长 `& args`）。进程输出、日期和文件系统接口沿用现有类型。
 `calcit-bindgen 0.1.13` 随模块版本重新生成 MD5 绑定，接口差异检查确认 C-safe ABI 兼容。
@@ -353,22 +354,24 @@ calcit.std.hash/md5 |content
 
 ### Portable WASI 0.3 / WIT Component（零 `build.sh` / 零 `rustc`）
 
-本仓库按职责拆分为三个独立的纯计算（`:capabilities $ #{} :pure`、零 WASI 导入）预构建 WIT Component，按需组合互不膨胀体积，并在 `deps.cirru` 的 `:wasi-components` 中附带 SHA-256 校验摘要：
+本仓库按职责拆分为四个独立的纯计算（`:capabilities $ #{} :pure`、零 WASI 导入）预构建 WIT Component，按需组合互不膨胀体积，并在 `deps.cirru` 的 `:wasi-components` 中附带 SHA-256 校验摘要：
 
 - `components/calcit-std-hash.wasm`（`wit/hash.wit`，`calcit:std-hash/ops@0.1.0`，约 20 KiB）：对应命名空间 `calcit.std.hash.wit`（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`，其中 `list<u8>` 映射为 Calcit `Buffer`）。
 - `components/calcit-std-date.wasm`（`wit/date.wit`，`calcit:std-date/ops@0.1.0`，约 72 KiB）：对应命名空间 `calcit.std.date.wit`，提供 `DateParts` 结构体（`:year`、`:month`、`:day`、`:hour`、`:minute`、`:second`、`:millisecond`、`:weekday-mon0`，其中 `0 = 周一 .. 6 = 周日`）、UTC / 固定偏移 `strftime` 格式化（`format-utc`、`format-offset`）、RFC 3339 往返转换（`to-rfc3339-utc`、`parse-rfc3339-ms`）与 UTC / 固定偏移日历字段提取（`utc-parts`、`offset-parts`）。越界时间戳、超出 `(-1440, 1440)` 的分钟偏移或非法 `strftime` / RFC 3339 字符串统一返回 `Result :err`，不会触发 Wasm trap。
 - `components/calcit-std-compress.wasm`（`wit/compress.wit`，`calcit:std-compress/ops@0.1.0`，约 105 KiB）：对应命名空间 `calcit.std.compress.wit`，提供 RFC 1952 Gzip 与 RFC 1951 原始 DEFLATE 压缩/有界解压（`gzip-compress`、`gzip-decompress`、`deflate-compress`、`deflate-decompress`、`gzip-compress-text`、`gzip-decompress-text`，`list<u8>` 映射为 `Buffer`，`u32` 映射为 `UInt32`）。解压入口强制校验 `max-bytes` 输出上限，超出上限、损坏压缩流或非法 UTF-8 字节均提前中止并返回 `Result :err`，不会无限分配内存或触发 Wasm trap。
+- `components/calcit-std-crypto.wasm`（`wit/crypto.wit`，`calcit:std-crypto/ops@0.1.0`，约 120 KiB）：对应命名空间 `calcit.std.crypto.wit`，提供 Argon2id 密码哈希与常量时间校验（`argon2id-hash`、`argon2id-verify`、`argon2id-hash-text`、`argon2id-verify-text`，参数 `m=19456 KiB, t=2, p=1`，调用方传入 `8..=48` 字节原始 salt）、PBKDF2-HMAC-SHA256 密钥派生（`pbkdf2-hmac-sha256`，`iterations: 1..=1000000`，`out-len: 1..=1024`）、HMAC-SHA256 计算与常量时间验签（`hmac-sha256`、`hmac-sha256-verify`、`hmac-sha256-text`、`hmac-sha256-verify-text`）、常量时间比较（`constant-time-eq`、`constant-time-eq-text`）、Ed25519 公钥派生与签名验签（`ed25519-public-key`、`ed25519-sign`、`ed25519-verify`）以及 ChaCha20-Poly1305 AEAD 认证加解密（`chacha20-poly1305-seal`、`chacha20-poly1305-open`）。非法 salt/key/nonce/seed/signature 长度、损坏 PHC 字符串或 AEAD 认证标签不匹配统一返回 `Result :err`，零宿主导入可无缝组合进 `calcit wasi`（`command` / `--world http` / `--world component`）及 Native `calcit_wasmtime`。
 
-WASI 0.3 与 Native `calcit_wasmtime` 消费方均无需执行 `build.sh`，也无需本地安装 `rustc`：
+WASI 0.3 / WASI HTTP 0.2 与 Native `calcit_wasmtime` 消费方均无需执行 `build.sh`，也无需本地安装 `rustc`：
 
 1. 在消费方 `deps.cirru` 中依赖 `calcit-lang/calcit.std` 并运行 `caps`（`caps verify` 自动校验各 `.wasm` 的 SHA-256 与 Component 二进制格式）。
-2. 在消费方 `calcit.cirru` 的 `:modules` 中引入 `calcit.std` 的 `calcit.cirru`，按需导入 `calcit.std.hash.wit`、`calcit.std.date.wit` 与 `calcit.std.compress.wit`：
+2. 在消费方 `calcit.cirru` 的 `:modules` 中引入 `calcit.std` 的 `calcit.cirru`，按需导入 `calcit.std.hash.wit`、`calcit.std.date.wit`、`calcit.std.compress.wit` 与 `calcit.std.crypto.wit`：
 
 ```cirru.no-check
 ns app.main $ :require
   calcit.std.hash.wit :refer $ md5 md5-bytes sha256 sha256-bytes
   calcit.std.date.wit :refer $ DateParts format-utc format-offset to-rfc3339-utc parse-rfc3339-ms utc-parts offset-parts
   calcit.std.compress.wit :refer $ gzip-compress gzip-decompress deflate-compress deflate-decompress gzip-compress-text gzip-decompress-text
+  calcit.std.crypto.wit :refer $ argon2id-hash-text argon2id-verify-text hmac-sha256-text hmac-sha256-verify-text constant-time-eq-text
 
 defn main! ()
   assert= |5d41402abc4b2a76b9719d911017c592 (md5 |hello)
@@ -377,22 +380,29 @@ defn main! ()
       ts $ assert-type 1700000000123 Int64
       plus8 $ assert-type 480 Int32
       gz $ gzip-compress-text "|hello 你好"
+      mac $ hmac-sha256-text |secret-key |payload
     assert= (Result :ok |2023-11-14T22:13:20.123Z) (to-rfc3339-utc ts)
     assert= (Result :ok "|2023-11-15 06:13:20.123 +08:00") (format-offset ts plus8 "|%Y-%m-%d %H:%M:%S%.3f %:z")
     assert= (Result :ok ts) (parse-rfc3339-ms |2023-11-15T06:13:20.123+08:00)
     assert= (Result :ok "|hello 你好") (gzip-decompress-text gz (assert-type 64 UInt32))
+    assert= true (hmac-sha256-verify-text |secret-key |payload mac)
+    assert= true (constant-time-eq-text |token |token)
+    match (argon2id-hash-text |s3cret-pass (.to-utf8-bytes |0123456789abcdef))
+      (:ok phc) (assert= (Result :ok true) (argon2id-verify-text |s3cret-pass phc))
+      (:err err) (raise err)
     match (utc-parts ts)
       (:ok parts) (assert= (assert-type 2023 Int32) (:year parts))
       (:err err) (raise err)
 ```
 
-3. 使用 `calcit wasi` 按需组合为自包含 WASI 0.3 Component（仅导入某一个命名空间时只需组合对应的 `.wasm`，也可同时组合多个组件），再交由 Wasmtime 执行：
+3. 使用 `calcit wasi`（支持默认 WASI 0.3 `command` 与 `--world http` 等任意 world）按需组合为自包含 WASI Component（仅导入某一个命名空间时只需组合对应的 `.wasm`，也可同时组合多个组件），再交由 Wasmtime 执行：
 
 ```bash
 calcit calcit.cirru wasi -o program.wasm \
   --compose calcit:std-hash/ops@0.1.0=components/calcit-std-hash.wasm \
   --compose calcit:std-date/ops@0.1.0=components/calcit-std-date.wasm \
-  --compose calcit:std-compress/ops@0.1.0=components/calcit-std-compress.wasm
+  --compose calcit:std-compress/ops@0.1.0=components/calcit-std-compress.wasm \
+  --compose calcit:std-crypto/ops@0.1.0=components/calcit-std-crypto.wasm
 wasmtime run -S p3 -W component-model-more-async-builtins=y -W component-model-async-stackful=y program.wasm
 ```
 
@@ -419,12 +429,13 @@ do
 CALCIT_WASI_HOST_DYLIB=/path/to/libcalcit_wasmtime.dylib ./scripts/check-wasi-component.sh
 ```
 
-维护者在修改 `wit/*.wit`、`wasi-component/`、`wasi-date-component/` 或 `wasi-compress-component/` 后可运行 `./scripts/build-component.sh` 重新构建三个组件并更新 SHA-256，以及使用 `calcit-bindgen import-wit` 刷新 `generated/bindings.cirru`、`generated/date/bindings.cirru` 与 `generated/compress/bindings.cirru`。
+维护者在修改 `wit/*.wit`、`wasi-component/`、`wasi-date-component/`、`wasi-compress-component/` 或 `wasi-crypto-component/` 后可运行 `./scripts/build-component.sh` 重新构建四个组件并更新 SHA-256，以及使用 `calcit-bindgen import-wit` 刷新 `generated/bindings.cirru`、`generated/date/bindings.cirru`、`generated/compress/bindings.cirru` 与 `generated/crypto/bindings.cirru`。
 
 限制：
 - `calcit.std.date.wit` 为纯确定性组件，不读取宿主本地时区数据库；获取当前时间请结合核心 `unix-time-ms`，本地时区查询仍属 Native `calcit.std.date`。
 - `Int64` 毫秒时间戳须位于 IEEE-754 精确整数范围 `[-9007199254740991, 9007199254740991]` 内（可使用 `(number->int64 ms)` 做运行时边界转换）。
 - `calcit.std.compress.wit` 解压入口以 `UInt32` `max-bytes` 限制单次解压字节数，解压输出超过 `max-bytes` 时立即停止并返回 `Result :err`。
+- `calcit.std.crypto.wit` 为零宿主导入纯确定性密码学组件，不内置 OS 随机数生成器；随机 salt、nonce 与 Ed25519 种子应由调用方通过核心 `&secure-random-bytes`（或 `calcit.std.rand`）生成后传入。
 
 ```cirru
 calcit.std.path/join-path $ [] |a |b |c
