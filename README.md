@@ -13,7 +13,9 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 - `calcit.std.cirru-edn`：纯 Static Core Cirru / Cirru EDN 解析与格式化（Native / JS / WASM / WASI）。
 - `calcit.std.encoding`：纯 Static Core 编码与解码（`hex-encode`/`hex-decode`、`base64-encode`/`base64-decode`、`base64url-encode`/`base64url-decode`、`url-encode`/`url-decode`、`utf8-bytes->string` 及 `*-bytes` 字节级版本；Native / JS / WASM / WASI）。
 - `calcit.std.crypto`：纯 Static Core FIPS 180-4 `sha256`/`sha256-bytes` 与 RFC 4231 `hmac-sha256`/`hmac-sha256-bytes`（Native / JS / WASM / WASI）。
-- `calcit.std.utc-date`：基于 Howard Hinnant 整数历法算法的 `UtcDateTime` 结构体、`from-epoch-ms`、`to-epoch-ms`、`format-iso8601`、`parse-iso8601`、`add-ms`、`diff-ms`（Native / JS / WASM / WASI），以及调用核心 `unix-time-ms` 的 `now-utc!`（Native / JS / WASI Preview 1）。
+- `calcit.std.utc-date`：基于 Howard Hinnant 整数历法算法的 `UtcDateTime` 结构体、`from-epoch-ms`、`to-epoch-ms`、`format-iso8601`、`parse-iso8601`、`add-ms`、`diff-ms`（Native / JS / WASM / WASI），以及调用核心 `unix-time-ms` 的 `now-utc!`（Native / JS / WASI 0.3 / WASI Preview 1）。
+- `calcit.std.uuid`：基于纯 Static Core 与核心 `secure-random-bytes` / `unix-time-ms` 的 RFC 9562 UUID 命名空间（名义类型 `Uuid`、`nil-uuid`、`max-uuid`、`uuid-v4!`、按时间字典序可排序的 `uuid-v7!`、确定性构造 `uuid-v4-from-bytes` / `uuid-v7-from-parts`、时间戳提取 `uuid-v7-timestamp-ms`、格式与版本校验 `valid-uuid?` / `uuid-version` / `parse-uuid` / `uuid->string`；零宿主 dylib，纯函数支持 Native / JS / WASM / WASI，`uuid-v4!` 与 `uuid-v7!` 支持 Native / JS / WASI 0.3）。
+- `calcit.std.log`：面向 WASI 与 Linux `k3s` / `wk3s logs` 容器标准流采集器的纯 Static Core 单行结构化 JSON 日志命名空间（`LogLevel`、`LogField`、`LogEntry`、`log-field`、`format-json-log`、`quote-json-string`、`emit-json-log!`、`log-level->string`、`parse-log-level`、`log-level-rank`、`log-enabled?`，以及结合 `unix-time-ms` 输出到 `stdout`/`stderr` 的 `log-entry!`、`log-debug!`、`log-info!`、`log-warn!`、`log-error!`；零宿主 dylib，支持 Native / JS / WASM / WASI 0.3）。
 - `calcit.std.rand`：基于核心 `secure-random-bytes` 的纯 Calcit 密码学随机数与标识符生成（`rand-float!`、`rand`、`rand-int`、`rand-between`、`rand-shift`、`rand-nth`、`rand-hex-color!`、`nanoid!`、`uuid-v4!`；零 Rust dylib，支持 Native / JS / WASI 0.3）。
 - `calcit.std.hash.wit`：基于预构建便携 WIT Component（`components/calcit-std-hash.wasm`，`calcit:std-hash/ops@0.1.0`）的哈希绑定（`md5`、`md5-bytes`、`sha256`、`sha256-bytes`；零 `build.sh` / 零 `rustc`，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
 - `calcit.std.date.wit`：基于预构建便携 WIT Component（`components/calcit-std-date.wasm`，`calcit:std-date/ops@0.1.0`）的确定性日期时间绑定（`DateParts`、`format-utc`、`format-offset`、`to-rfc3339-utc`、`parse-rfc3339-ms`、`utc-parts`、`offset-parts`；零 `build.sh` / 零 `rustc`、零 WASI 时钟导入，支持 WASI 0.3 静态组合与 Native `calcit_wasmtime` 自动桥接）。
@@ -31,7 +33,7 @@ Calcit 标准库模块，同时提供**三后端可移植（Native + JS + WASI/W
 
 ## 对使用者的影响
 
-当前源码模块版本 **0.7.0** 配对正式 Calcit **>=0.80.1**，在 **0.6.0** 的 `calcit.std.compress.wit`（`components/calcit-std-compress.wasm`）、**0.5.0** 的 `calcit.std.date.wit`（`components/calcit-std-date.wasm`）与 **0.4.0** 的 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）基础上新增独立预构建零导入密码学 WIT Component 命名空间 `calcit.std.crypto.wit`（`components/calcit-std-crypto.wasm`）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
+当前源码模块版本 **0.8.0** 配对正式 Calcit **>=0.80.1**，在 **0.7.0** 的 `calcit.std.crypto.wit`（`components/calcit-std-crypto.wasm`）、**0.6.0** 的 `calcit.std.compress.wit`（`components/calcit-std-compress.wasm`）、**0.5.0** 的 `calcit.std.date.wit`（`components/calcit-std-date.wasm`）与 **0.4.0** 的 `calcit.std.hash.wit`（`components/calcit-std-hash.wasm`）基础上新增两个零宿主 FFI 的三后端可移植命名空间 `calcit.std.uuid`（RFC 9562 UUIDv4 / 时间有序 UUIDv7）与 `calcit.std.log`（WASI / Linux `k3s` 单行结构化 JSON 日志）；已发布 **0.3.3** 配对 **0.78.0**，**0.3.2** 配对 **0.76.1**；已发布的 Std **0.2.75** 配对预发布 Calcit **0.62.0-alpha.4**；使用 Native 宿主命名空间时仍应在目标平台重新构建 dylib。已发布的 Std **0.2.74** 配对 Calcit **0.61.0**，Std **0.2.73** 配对 Calcit **0.60.1**，Std **0.2.72** 配对 Calcit **0.60.0**，Std **0.2.69** 配对 Calcit **0.58.2**，Std **0.2.68** 配对 Calcit **0.58.1**，Std **0.2.67** 配对 Calcit **0.58.0**，Std **0.2.66** 配对 Calcit **0.57.0**，Std **0.2.65** 配对 Calcit **0.53.0**，Std **0.2.64** 配对 Calcit **0.52.0**，Std **0.2.63** 配对 Calcit **0.51.0**，Std **0.2.62** 配对 Calcit **0.49.0**，Std **0.2.61** 配对 Calcit **0.47.1**，Std **0.2.60** 配对 Calcit **0.46.0**，Std **0.2.59** 配对 Calcit **0.45.1**，Std **0.2.58** 配对 Calcit **0.44.0**。
 
 `join-path` 接收 `List String` 参数（配合 Calcit 0.65.0 移除用户函数变长 `& args`）。进程输出、日期和文件系统接口沿用现有类型。
 `calcit-bindgen 0.1.13` 随模块版本重新生成 MD5 绑定，接口差异检查确认 C-safe ABI 兼容。
@@ -318,7 +320,7 @@ calcit.std.rand/rand-hex-color!
 calcit.std.rand/uuid-v4!
 ```
 
-纯 Static Core 编码（`calcit.std.encoding`）、密码学摘要（`calcit.std.crypto`）与 UTC/ISO-8601 日期时间（`calcit.std.utc-date`）可在 Native、JS 与 WASM/WASI 上一致运行：
+纯 Static Core 编码（`calcit.std.encoding`）、密码学摘要（`calcit.std.crypto`）、UTC/ISO-8601 日期时间（`calcit.std.utc-date`）、RFC 9562 UUIDv4/UUIDv7（`calcit.std.uuid`）与单行结构化 JSON 日志（`calcit.std.log`）可在 Native、JS 与 WASM/WASI 上一致运行：
 
 ```cirru
 calcit.std.encoding/hex-encode |foobar
@@ -336,6 +338,20 @@ calcit.std.crypto/hmac-sha256 |Jefe "|what do ya want for nothing?"
 calcit.std.utc-date/format-iso8601 (calcit.std.utc-date/from-epoch-ms 0)
 
 calcit.std.utc-date/parse-iso8601 |2024-02-29T12:34:56.789Z
+
+calcit.std.uuid/uuid-v4!
+
+calcit.std.uuid/uuid-v7!
+
+calcit.std.uuid/uuid-v7-from-parts 1645557742000 (&buffer 12 195 24 196 220 12 12 7 57 143)
+
+calcit.std.uuid/valid-uuid? |017f22e2-79b0-7cc3-98c4-dc0c0c07398f
+
+calcit.std.uuid/uuid-version |017f22e2-79b0-7cc3-98c4-dc0c0c07398f
+
+calcit.std.log/format-json-log (calcit.std.log/LogEntry :level (calcit.std.log/LogLevel :info) :service |unionid-api :message "|request handled" :request-id (Some |017f22e2-79b0-7cc3-98c4-dc0c0c07398f) :fields ([] (calcit.std.log/log-field |status |200))) 1700000000123
+
+calcit.std.log/log-info! |unionid-api "|service started" None ([])
 ```
 
 ```cirru.no-check

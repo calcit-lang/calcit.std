@@ -2260,6 +2260,325 @@
           :schema $ quote $ Fn Buffer (-> String)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.hash.wit
+    'calcit.std.log $ %{} 'FileEntry
+      :defs $ {}
+        'LogEntry $ %{} 'CodeEntry
+          :doc "|Structured log record compatible with Linux k3s / wk3s stdout and stderr JSON log collectors."
+          :code $ quote $ defstruct LogEntry (:level LogLevel) (:service String) (:message String)
+            :request-id $ Option String
+            :fields $ List LogField
+          :schema $ quote StructDef
+        'LogField $ %{} 'CodeEntry
+          :doc "|Structured key-value string attribute attached to a LogEntry."
+          :code $ quote $ defstruct LogField (:key String) (:value String)
+          :schema $ quote StructDef
+        'LogLevel $ %{} 'CodeEntry
+          :doc "|Structured microservice log severity level (:debug, :info, :warn, :error)."
+          :code $ quote $ defenum LogLevel (:debug) (:info) (:warn) (:error)
+          :schema $ quote EnumDef
+        'ascii-lower $ %{} 'CodeEntry (:doc "|Internal ASCII case-folding helper.")
+          :code $ quote $ defn ascii-lower (s)
+            let
+                n $ &str:count s
+              loop
+                  i 0
+                  acc |
+                if (&>= i n) acc $ let
+                    ch $ &str:slice s i $ &+ i 1
+                    code $ get-char-code ch
+                    lower-ch $ if
+                      and (&>= code 65) (&<= code 90)
+                      char-from-code $ &+ code 32
+                      , ch
+                  recur (&+ i 1) (&str:concat acc lower-ch)
+          :schema $ quote $ Fn String (-> String)
+          :tags $ #{} :internal
+        'emit-json-log! $ %{} 'CodeEntry
+          :doc "|Emit a formatted single-line JSON log entry at an explicit millisecond timestamp (:debug/:info to stdout via println, :warn/:error to stderr via eprintln)."
+          :code $ quote $ defn emit-json-log! (entry ts-ms)
+            let
+                line $ format-json-log entry ts-ms
+              match (:level entry)
+                (:debug) (println line)
+                (:info) (println line)
+                (:warn) (eprintln line)
+                (:error) (eprintln line)
+          :schema $ quote $ Fn LogEntry Number (-> Unit) (:features :io)
+        'format-json-log $ %{} 'CodeEntry
+          :doc "|Format a LogEntry and Unix epoch millisecond timestamp (Number or Int64) as a single-line RFC 8259 JSON log line for k3s and wk3s log collectors. Reserved envelope keys in :fields are prefixed with field_."
+          :code $ quote $ defn format-json-log (entry ts-ms)
+            let
+                ts-json $ match
+                  number->int64 $ floor ts-ms
+                  (:ok n) (format-json-as n Int64)
+                  (:err _) |0
+                lvl-json $ quote-json-string $ log-level->string (:level entry)
+                svc-json $ quote-json-string $ :service entry
+                msg-json $ quote-json-string $ :message entry
+                req-part $ match (:request-id entry)
+                  (:some req-id)
+                    &str:concat "|,\"request_id\":" $ quote-json-string req-id
+                  (:none) |
+                fields-part $ format-log-fields $ :fields entry
+              str "|{\"ts_ms\":" ts-json "|,\"level\":" lvl-json "|,\"service\":" svc-json "|,\"msg\":" msg-json req-part fields-part |}
+          :schema $ quote $ Fn LogEntry Number (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |structured-json-log-formatting)
+            :code $ quote $ let
+                ts-i64 $ assert-type 1700000000123 Int64
+                basic $ calcit.std.log/LogEntry :level (calcit.std.log/LogLevel :info) :service |unionid-auth :message "|server ready" :request-id None :fields $ []
+                basic-line $ calcit.std.log/format-json-log basic ts-i64
+                rich-fields $ [] (calcit.std.log/log-field |route |/api/v1/login) (calcit.std.log/log-field |tenant "|中文租户🚀") (calcit.std.log/log-field |route |/api/v2/login) (calcit.std.log/log-field |level |debug)
+                rich $ calcit.std.log/LogEntry :level (calcit.std.log/LogLevel :error) :service |wasi-gateway :message "|upstream \"db\"\nfailed\twith \\timeout" :request-id (Some |017f22e2-79b0-7cc3-98c4-dc0c0c07398f) :fields rich-fields
+                rich-line $ calcit.std.log/format-json-log rich 1700000000999.8
+                dbg-line $ calcit.std.log/format-json-log
+                  calcit.std.log/LogEntry :level (calcit.std.log/LogLevel :debug) :service |svc :message |dbg :request-id None :fields $ []
+                  , 0
+                warn-line $ calcit.std.log/format-json-log
+                  calcit.std.log/LogEntry :level (calcit.std.log/LogLevel :warn) :service |svc :message |wrn :request-id None :fields $ []
+                  , 42
+              assert= "|{\"ts_ms\":1700000000123,\"level\":\"info\",\"service\":\"unionid-auth\",\"msg\":\"server ready\"}" basic-line
+              assert= "|{\"ts_ms\":0,\"level\":\"debug\",\"service\":\"svc\",\"msg\":\"dbg\"}" dbg-line
+              assert= "|{\"ts_ms\":42,\"level\":\"warn\",\"service\":\"svc\",\"msg\":\"wrn\"}" warn-line
+              assert= "|{\"ts_ms\":1700000000999,\"level\":\"error\",\"service\":\"wasi-gateway\",\"msg\":\"upstream \\\"db\\\"\\nfailed\\twith \\\\timeout\",\"request_id\":\"017f22e2-79b0-7cc3-98c4-dc0c0c07398f\",\"route\":\"/api/v2/login\",\"tenant\":\"中文租户🚀\",\"field_level\":\"debug\"}" rich-line
+              assert= false $ .includes? rich-line $ char-from-code 10
+              match (json:parse rich-line)
+                (:err err) (raise err)
+                (:ok parsed)
+                  match parsed
+                    (:object obj)
+                      do
+                        assert=
+                          Some $ JsonValue :string |error
+                          get obj |level
+                        assert=
+                          Some $ JsonValue :string |debug
+                          get obj |field_level
+                        assert=
+                          Some $ JsonValue :string |/api/v2/login
+                          get obj |route
+                        assert=
+                          Some $ JsonValue :string "|中文租户🚀"
+                          get obj |tenant
+                    _ $ raise "|expected parsed JSON log to be a JsonValue :object"
+            :tags $ #{} :unit
+        'format-log-fields $ %{} 'CodeEntry
+          :doc "|Internal helper serializing deduplicated LogField attributes as trailing JSON object entries."
+          :code $ quote $ defn format-log-fields (fields)
+            let
+                n $ .len fields
+                deduped $ loop
+                    i 0
+                    acc $ []
+                  if (&>= i n) acc $ match (.get fields i)
+                    (:none)
+                      recur (&+ i 1) acc
+                    (:some f)
+                      recur (&+ i 1)
+                        upsert-log-field acc
+                          normalize-field-key $ :key f
+                          :value f
+                m $ .len deduped
+              loop
+                  j 0
+                  buf |
+                if (&>= j m) buf $ match (.get deduped j)
+                  (:none)
+                    recur (&+ j 1) buf
+                  (:some f)
+                    let
+                        pair $ str |,
+                          quote-json-string $ :key f
+                          , |: $ quote-json-string (:value f)
+                      recur (&+ j 1) (&str:concat buf pair)
+          :schema $ quote $ Fn (List LogField) (-> String)
+          :tags $ #{} :internal
+        'hex-nibble $ %{} 'CodeEntry
+          :doc "|Internal helper formatting a 4-bit nibble 0..15 as lowercase hex."
+          :code $ quote $ defn hex-nibble (n)
+            &str:slice |0123456789abcdef n $ &+ n 1
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
+        'log-debug! $ %{} 'CodeEntry
+          :doc "|Emit a single-line JSON debug log to stdout stamped with unix-time-ms."
+          :code $ quote $ defn log-debug! (service message request-id fields)
+            log-entry! $ LogEntry :level (LogLevel :debug) :service service :message message :request-id request-id :fields fields
+          :schema $ quote $ Fn String String (Option String) (List LogField) (-> Unit) (:features :io)
+        'log-enabled? $ %{} 'CodeEntry
+          :doc "|Return true when level meets or exceeds min-level severity."
+          :code $ quote $ defn log-enabled? (level min-level)
+            &>= (log-level-rank level) (log-level-rank min-level)
+          :schema $ quote $ Fn LogLevel LogLevel (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |severity-threshold-comparison)
+            :code $ quote $ do
+              assert= false $ calcit.std.log/log-enabled? (calcit.std.log/LogLevel :debug) (calcit.std.log/LogLevel :info)
+              assert= true $ calcit.std.log/log-enabled? (calcit.std.log/LogLevel :info) (calcit.std.log/LogLevel :info)
+              assert= true $ calcit.std.log/log-enabled? (calcit.std.log/LogLevel :error) (calcit.std.log/LogLevel :warn)
+            :tags $ #{} :unit
+        'log-entry! $ %{} 'CodeEntry
+          :doc "|Emit a structured JSON LogEntry stamped with the current unix-time-ms."
+          :code $ quote $ defn log-entry! (entry)
+            emit-json-log! entry $ floor $ unix-time-ms
+          :schema $ quote $ Fn LogEntry (-> Unit) (:features :io)
+        'log-error! $ %{} 'CodeEntry
+          :doc "|Emit a single-line JSON error log to stderr stamped with unix-time-ms."
+          :code $ quote $ defn log-error! (service message request-id fields)
+            log-entry! $ LogEntry :level (LogLevel :error) :service service :message message :request-id request-id :fields fields
+          :schema $ quote $ Fn String String (Option String) (List LogField) (-> Unit) (:features :io)
+        'log-field $ %{} 'CodeEntry (:doc "|Construct a nominal LogField key-value pair.")
+          :code $ quote $ defn log-field (k v) (LogField :key k :value v)
+          :schema $ quote $ Fn String String (-> LogField)
+        'log-info! $ %{} 'CodeEntry
+          :doc "|Emit a single-line JSON info log to stdout stamped with unix-time-ms."
+          :code $ quote $ defn log-info! (service message request-id fields)
+            log-entry! $ LogEntry :level (LogLevel :info) :service service :message message :request-id request-id :fields fields
+          :schema $ quote $ Fn String String (Option String) (List LogField) (-> Unit) (:features :io)
+          :tests $ [] $ %{} 'TestEntry (:name |emits-structured-log-lines)
+            :code $ quote $ do
+              calcit.std.log/log-debug! |std-log-test "|debug smoke" None $ []
+              calcit.std.log/log-info! |std-log-test "|info smoke" (Some |req-1)
+                [] $ calcit.std.log/log-field |k |v
+              calcit.std.log/log-warn! |std-log-test "|warn smoke" None $ []
+              calcit.std.log/log-error! |std-log-test "|error smoke" (Some |req-2) ([])
+              assert= true true
+            :tags $ #{} :clock
+        'log-level->string $ %{} 'CodeEntry
+          :doc "|Format a LogLevel enum value into its canonical lowercase string (debug, info, warn, error)."
+          :code $ quote $ defn log-level->string (level)
+            match level
+              (:debug) |debug
+              (:info) |info
+              (:warn) |warn
+              (:error) |error
+          :schema $ quote $ Fn LogLevel (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-all-levels)
+            :code $ quote $ do
+              assert= |debug $ calcit.std.log/log-level->string $ calcit.std.log/LogLevel :debug
+              assert= |info $ calcit.std.log/log-level->string $ calcit.std.log/LogLevel :info
+              assert= |warn $ calcit.std.log/log-level->string $ calcit.std.log/LogLevel :warn
+              assert= |error $ calcit.std.log/log-level->string $ calcit.std.log/LogLevel :error
+            :tags $ #{} :unit
+        'log-level-rank $ %{} 'CodeEntry
+          :doc "|Return numeric severity rank for LogLevel (:debug 10, :info 20, :warn 30, :error 40)."
+          :code $ quote $ defn log-level-rank (level)
+            match level
+              (:debug) 10
+              (:info) 20
+              (:warn) 30
+              (:error) 40
+          :schema $ quote $ Fn LogLevel (-> Number)
+        'log-warn! $ %{} 'CodeEntry
+          :doc "|Emit a single-line JSON warn log to stderr stamped with unix-time-ms."
+          :code $ quote $ defn log-warn! (service message request-id fields)
+            log-entry! $ LogEntry :level (LogLevel :warn) :service service :message message :request-id request-id :fields fields
+          :schema $ quote $ Fn String String (Option String) (List LogField) (-> Unit) (:features :io)
+        'normalize-field-key $ %{} 'CodeEntry
+          :doc "|Internal helper preventing custom LogField keys from colliding with reserved JSON log envelope keys."
+          :code $ quote $ defn normalize-field-key (k)
+            if
+              or (&= k |) (&= k |ts_ms) (&= k |level) (&= k |service) (&= k |msg) (&= k |request_id)
+              &str:concat |field_ k
+              , k
+          :schema $ quote $ Fn String (-> String)
+          :tags $ #{} :internal
+        'parse-log-level $ %{} 'CodeEntry
+          :doc "|Parse a case-insensitive log level string (debug, info, warn/warning, error) into Option<LogLevel>."
+          :code $ quote $ defn parse-log-level (s)
+            let
+                norm $ ascii-lower $ .trim s
+              cond
+                  &= norm |debug
+                  Some $ LogLevel :debug
+                (&= norm |info)
+                  Some $ LogLevel :info
+                (or (&= norm |warn) (&= norm |warning))
+                  Some $ LogLevel :warn
+                (&= norm |error)
+                  Some $ LogLevel :error
+                true None
+          :schema $ quote $ Fn String
+            -> $ Option LogLevel
+          :tests $ [] $ %{} 'TestEntry (:name |parses-levels-case-insensitively)
+            :code $ quote $ do
+              assert=
+                Some $ calcit.std.log/LogLevel :debug
+                calcit.std.log/parse-log-level |DEBUG
+              assert=
+                Some $ calcit.std.log/LogLevel :info
+                calcit.std.log/parse-log-level "| info "
+              assert=
+                Some $ calcit.std.log/LogLevel :warn
+                calcit.std.log/parse-log-level |warn
+              assert=
+                Some $ calcit.std.log/LogLevel :warn
+                calcit.std.log/parse-log-level |WARNING
+              assert=
+                Some $ calcit.std.log/LogLevel :error
+                calcit.std.log/parse-log-level |Error
+              assert= None $ calcit.std.log/parse-log-level |trace
+              assert= None $ calcit.std.log/parse-log-level |
+            :tags $ #{} :unit
+        'quote-json-string $ %{} 'CodeEntry
+          :doc "|Format a UTF-8 String as a single-line RFC 8259 JSON string literal, escaping quotes, backslashes, ASCII control chars (0x00..0x1f), and U+2028/U+2029 line separators."
+          :code $ quote $ defn quote-json-string (s)
+            let
+                n $ &str:count s
+              loop
+                  i 0
+                  acc "|\""
+                if (&>= i n) (&str:concat acc "|\"")
+                  let
+                      ch $ &str:slice s i $ &+ i 1
+                      code $ get-char-code ch
+                      escaped $ cond
+                          &= code 34
+                          , "|\\\""
+                        (&= code 92) |\\
+                        (&= code 8) |\b
+                        (&= code 9) |\t
+                        (&= code 10) |\n
+                        (&= code 12) |\f
+                        (&= code 13) |\r
+                        (&< code 32)
+                          let
+                              hi $ hex-nibble $ floor (&/ code 16)
+                              lo $ hex-nibble $ &number:rem code 16
+                            &str:concat |\u00 $ &str:concat hi lo
+                        (&= code 8232) |\u2028
+                        (&= code 8233) |\u2029
+                        true ch
+                    recur (&+ i 1) (&str:concat acc escaped)
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc8259-and-ndjson-escaping)
+            :code $ quote $ let
+                raw $ str (char-from-code 0) (char-from-code 8) (char-from-code 9) (char-from-code 10) (char-from-code 12) (char-from-code 13) (char-from-code 27) (char-from-code 31) (char-from-code 8232) (char-from-code 8233) "|\"\\hello 你好🚀"
+                encoded $ calcit.std.log/quote-json-string raw
+              assert= "|\"\\u0000\\b\\t\\n\\f\\r\\u001b\\u001f\\u2028\\u2029\\\"\\\\hello 你好🚀\"" encoded
+              assert= (Result :ok raw) (try-parse-json-as encoded String)
+            :tags $ #{} :unit
+        'upsert-log-field $ %{} 'CodeEntry
+          :doc "|Internal helper preserving first-seen key order while keeping the latest value for duplicate field keys."
+          :code $ quote $ defn upsert-log-field (acc k v)
+            let
+                n $ .len acc
+              loop
+                  i 0
+                  replaced? false
+                  out $ []
+                if (&>= i n)
+                  if replaced? out $ append out $ LogField :key k :value v
+                  match (.get acc i)
+                    (:none)
+                      recur (&+ i 1) replaced? out
+                    (:some item)
+                      if
+                        &= (:key item) k
+                        recur (&+ i 1) true $ append out $ LogField :key k :value v
+                        recur (&+ i 1) replaced? $ append out item
+          :schema $ quote $ Fn (List LogField) String String
+            -> $ List LogField
+          :tags $ #{} :internal
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.log
     'calcit.std.path $ %{} 'FileEntry
       :defs $ {}
         'find-ext-dot-index $ %{} 'CodeEntry
@@ -4876,6 +5195,52 @@
           calcit.std.$meta :refer $ calcit-filename calcit-dirname
           calcit.std.fs :refer $ append-file! write-file! path-exists? create-dir! create-dir-all! rename! check-write-file! glob! read-file-by-line!
           calcit.std.process :refer $ execute!
+    'calcit.std.test.portable $ %{} 'FileEntry
+      :defs $ {}
+        'main! $ %{} 'CodeEntry
+          :code $ quote $ defn main! ()
+            let
+                v4 $ uuid-v4!
+                v7 $ uuid-v7!
+              assert= true $ valid-uuid? v4
+              assert= true $ valid-uuid? v7
+              assert= true $ valid-uuid? nil-uuid
+              assert= true $ valid-uuid? max-uuid
+              assert=
+                Some $ assert-type 4 UInt8
+                uuid-version v4
+              assert=
+                Some $ assert-type 7 UInt8
+                uuid-version v7
+              assert= true $ .some? $ uuid-v7-timestamp-ms v7
+              match (parse-uuid v7)
+                (:ok parsed)
+                  assert= v7 $ uuid->string parsed
+                (:err err) (raise err)
+              assert= (Result :ok |017f22e2-79b0-7cc3-98c4-dc0c0c07398f)
+                uuid-v7-from-parts 1645557742000 $ &buffer 12 195 24 196 220 12 12 7 57 143
+              assert= (Result :ok |919108f7-52d1-4320-9bac-f847db4148a8)
+                uuid-v4-from-bytes $ &buffer 145 145 8 247 82 209 51 32 91 172 248 71 219 65 72 168
+              assert=
+                Some $ LogLevel :info
+                parse-log-level |INFO
+              assert= true $ log-enabled? (LogLevel :warn) (LogLevel :info)
+              let
+                  entry $ LogEntry :level (LogLevel :info) :service |wasi-portable-smoke :message "|request \"ok\"\ndone" :request-id (Some v7) :fields $ [] (log-field |uuid_v4 v4)
+                  line $ format-json-log entry 1700000000123
+                assert= false $ .includes? line $ char-from-code 10
+                assert= true $ .includes? line "|\"service\":\"wasi-portable-smoke\""
+                log-info! |wasi-portable-smoke "|wasi portable uuid+log smoke passed" (Some v7)
+                  [] $ log-field |uuid_v4 v4
+                log-warn! |wasi-portable-smoke "|wasi stderr warn smoke" (Some v4) ([])
+          :schema $ quote $ Fn (-> Unit) (:features :io)
+        'reload! $ %{} 'CodeEntry
+          :code $ quote $ defn reload! () &unit
+          :schema $ quote $ Fn (-> Unit)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.test.portable $ :require
+          calcit.std.uuid :refer $ Uuid nil-uuid max-uuid uuid-v4! uuid-v7! uuid-v4-from-bytes uuid-v7-from-parts valid-uuid? uuid-version uuid-v7-timestamp-ms parse-uuid uuid->string
+          calcit.std.log :refer $ LogLevel LogField LogEntry log-field format-json-log log-info! log-warn! parse-log-level log-enabled?
     'calcit.std.test.process $ %{} 'FileEntry
       :defs $ {} $ 'main!
         %{} 'CodeEntry
@@ -5585,3 +5950,391 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.util $ :require
           calcit.std.$meta :refer $ calcit-dirname
+    'calcit.std.uuid $ %{} 'FileEntry
+      :defs $ {}
+        'Uuid $ %{} 'CodeEntry
+          :doc "|Nominal RFC 9562 UUID wrapper storing a canonical 36-character lowercase UUID string (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+          :code $ quote $ defstruct Uuid (:value String)
+          :schema $ quote StructDef
+        'buffer->hex $ %{} 'CodeEntry
+          :doc "|Internal helper encoding a Buffer of arbitrary byte length into lowercase hexadecimal text."
+          :code $ quote $ defn buffer->hex (buf)
+            if
+              &= (.len buf) 0
+              , | $ let
+                  edn $ format-cirru-edn-as buf Buffer
+                &str:slice edn 4 $ &str:count edn
+          :schema $ quote $ Fn Buffer (-> String)
+          :tags $ #{} :internal
+        'format-ts48-hex $ %{} 'CodeEntry
+          :doc "|Internal helper formatting a 48-bit unsigned integer timestamp (0..281474976710655) as 12 big-endian lowercase hex digits."
+          :code $ quote $ defn format-ts48-hex (ts-ms)
+            loop
+                i 0
+                cur ts-ms
+                acc |
+              if (&>= i 12) acc $ let
+                  nib $ &number:rem cur 16
+                  next-cur $ floor $ &/ cur 16
+                recur (&+ i 1) next-cur $ &str:concat (hex-nibble nib) acc
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
+        'hex-char->nibble $ %{} 'CodeEntry
+          :doc "|Internal helper decoding a single ASCII hex digit into Option<Number> 0..15."
+          :code $ quote $ defn hex-char->nibble (ch)
+            let
+                code $ get-char-code ch
+              cond
+                  and (&>= code 48) (&<= code 57)
+                  Some $ &- code 48
+                (and (&>= code 97) (&<= code 102))
+                  Some $ &- code 87
+                (and (&>= code 65) (&<= code 70))
+                  Some $ &- code 55
+                true None
+          :schema $ quote $ Fn String
+            -> $ Option Number
+          :tags $ #{} :internal
+        'hex-nibble $ %{} 'CodeEntry
+          :doc "|Internal helper formatting a 4-bit nibble 0..15 as a single lowercase hexadecimal character."
+          :code $ quote $ defn hex-nibble (n)
+            &str:slice |0123456789abcdef n $ &+ n 1
+          :schema $ quote $ Fn Number (-> String)
+          :tags $ #{} :internal
+        'max-uuid $ %{} 'CodeEntry
+          :doc "|RFC 9562 Section 5.10 Max UUID constant (all 128 bits set to one)."
+          :code $ quote $ def max-uuid |ffffffff-ffff-ffff-ffff-ffffffffffff
+          :schema $ quote String
+        'nil-uuid $ %{} 'CodeEntry
+          :doc "|RFC 9562 Section 5.9 Nil UUID constant (all 128 bits set to zero)."
+          :code $ quote $ def nil-uuid |00000000-0000-0000-0000-000000000000
+          :schema $ quote String
+        'normalize-uuid-shape $ %{} 'CodeEntry
+          :doc "|Internal helper verifying 8-4-4-4-12 hexadecimal hyphen layout and normalizing hex digits to lowercase."
+          :code $ quote $ defn normalize-uuid-shape (s)
+            if
+              not= (&str:count s) 36
+              , None $ loop
+                  i 0
+                  acc |
+                if (&>= i 36) (Some acc)
+                  let
+                      ch $ &str:slice s i $ &+ i 1
+                    if (uuid-hyphen-pos? i)
+                      if (&= ch |-)
+                        recur (&+ i 1) (&str:concat acc |-)
+                        , None
+                      match (hex-char->nibble ch)
+                        (:some nib)
+                          recur (&+ i 1)
+                            &str:concat acc $ hex-nibble nib
+                        (:none) None
+          :schema $ quote $ Fn String
+            -> $ Option String
+          :tags $ #{} :internal
+        'parse-uuid $ %{} 'CodeEntry
+          :doc "|Validate an RFC 9562 UUID string and normalize it into a canonical lowercase nominal Uuid."
+          :code $ quote $ defn parse-uuid (s)
+            match (normalize-uuid-shape s)
+              (:none)
+                Result :err $ str "|invalid RFC 9562 UUID format: " s
+              (:some lower)
+                if (valid-uuid? lower)
+                  Result :ok $ Uuid :value lower
+                  Result :err $ str "|invalid RFC 9562 UUID version or variant: " s
+          :schema $ quote $ Fn String
+            -> $ Result Uuid String
+          :tests $ [] $ %{} 'TestEntry (:name |parse-and-normalize)
+            :code $ quote $ do
+              assert=
+                Result :ok $ calcit.std.uuid/Uuid :value |017f22e2-79b0-7cc3-98c4-dc0c0c07398f
+                calcit.std.uuid/parse-uuid |017F22E2-79B0-7CC3-98C4-DC0C0C07398F
+              assert=
+                Result :ok $ calcit.std.uuid/Uuid :value calcit.std.uuid/nil-uuid
+                calcit.std.uuid/parse-uuid calcit.std.uuid/nil-uuid
+              assert= true $ result:err? $ calcit.std.uuid/parse-uuid |017f22e2-79b0-7cc3-c8c4-dc0c0c07398f
+              assert= true $ result:err? $ calcit.std.uuid/parse-uuid |bad
+            :tags $ #{} :unit
+        'uuid->string $ %{} 'CodeEntry
+          :doc "|Return the canonical 36-character lowercase UUID string from a nominal Uuid."
+          :code $ quote $ defn uuid->string (u) (:value u)
+          :schema $ quote $ Fn Uuid (-> String)
+        'uuid-hyphen-pos? $ %{} 'CodeEntry
+          :doc "|Internal predicate checking canonical hyphen indices (8, 13, 18, 23) in a 36-character UUID."
+          :code $ quote $ defn uuid-hyphen-pos? (idx)
+            or (&= idx 8) (&= idx 13) (&= idx 18) (&= idx 23)
+          :schema $ quote $ Fn Number (-> Bool)
+          :tags $ #{} :internal
+        'uuid-v4! $ %{} 'CodeEntry
+          :doc "|Generate a canonical lowercase RFC 9562 UUIDv4 string backed by 16 cryptographically secure random bytes (Native, JS, and WASI 0.3)."
+          :code $ quote $ defn uuid-v4! ()
+            match (secure-random-bytes 16)
+              (:err err)
+                raise $ str "|uuid-v4! failed to read secure random bytes: " err
+              (:ok bytes)
+                match (uuid-v4-from-bytes bytes)
+                  (:ok u) u
+                  (:err err) (raise err)
+          :schema $ quote $ Fn (-> String) (:features :io)
+          :tests $ [] $ %{} 'TestEntry (:name |generates-valid-v4)
+            :code $ quote $ let
+                u1 $ calcit.std.uuid/uuid-v4!
+                u2 $ calcit.std.uuid/uuid-v4!
+              assert= 36 $ &str:count u1
+              assert= true $ calcit.std.uuid/valid-uuid? u1
+              assert= true $ calcit.std.uuid/valid-uuid? u2
+              assert=
+                Some $ assert-type 4 UInt8
+                calcit.std.uuid/uuid-version u1
+              assert=
+                Some $ assert-type 4 UInt8
+                calcit.std.uuid/uuid-version u2
+              assert= false $ = u1 u2
+            :tags $ #{} :clock
+        'uuid-v4-from-bytes $ %{} 'CodeEntry
+          :doc "|Deterministically construct a canonical lowercase RFC 9562 UUIDv4 string from 16 raw bytes, masking version 4 (0100) and variant 10xx."
+          :code $ quote $ defn uuid-v4-from-bytes (bytes)
+            if
+              not= (.len bytes) 16
+              Result :err $ str "|uuid-v4-from-bytes expected 16 bytes, got " $ .len bytes
+              let
+                  hex $ buffer->hex bytes
+                  p1 $ &str:slice hex 0 8
+                  p2 $ &str:slice hex 8 12
+                  p3 $ &str:concat |4 $ &str:slice hex 13 16
+                  var-ch $ variant10-nibble $ &str:slice hex 16 17
+                  p4 $ &str:concat var-ch $ &str:slice hex 17 20
+                  p5 $ &str:slice hex 20 32
+                Result :ok $ str p1 |- p2 |- p3 |- p4 |- p5
+          :schema $ quote $ Fn Buffer
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc9562-v4-vectors-and-errors)
+            :code $ quote $ do
+              assert= (Result :ok |919108f7-52d1-4320-9bac-f847db4148a8)
+                calcit.std.uuid/uuid-v4-from-bytes $ &buffer 145 145 8 247 82 209 51 32 91 172 248 71 219 65 72 168
+              assert= (Result :ok |00000000-0000-4000-8000-000000000000)
+                calcit.std.uuid/uuid-v4-from-bytes $ &buffer 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+              assert= (Result :ok |ffffffff-ffff-4fff-bfff-ffffffffffff)
+                calcit.std.uuid/uuid-v4-from-bytes $ &buffer 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255 255
+              assert= (Result :ok |01020304-0506-4708-a90a-0b0c0d0e0f10)
+                calcit.std.uuid/uuid-v4-from-bytes $ &buffer 1 2 3 4 5 6 247 8 233 10 11 12 13 14 15 16
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v4-from-bytes (&buffer)
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v4-from-bytes
+                &buffer 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v4-from-bytes
+                &buffer 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
+            :tags $ #{} :unit
+        'uuid-v7! $ %{} 'CodeEntry
+          :doc "|Generate a canonical lowercase time-ordered RFC 9562 UUIDv7 string using unix-time-ms and 10 cryptographically secure random bytes (Native, JS, and WASI 0.3)."
+          :code $ quote $ defn uuid-v7! ()
+            let
+                ts-ms $ floor $ unix-time-ms
+              match (secure-random-bytes 10)
+                (:err err)
+                  raise $ str "|uuid-v7! failed to read secure random bytes: " err
+                (:ok rand-bytes)
+                  match (uuid-v7-from-parts ts-ms rand-bytes)
+                    (:ok u) u
+                    (:err err) (raise err)
+          :schema $ quote $ Fn (-> String) (:features :io)
+          :tests $ [] $ %{} 'TestEntry (:name |generates-valid-time-ordered-v7)
+            :code $ quote $ let
+                u1 $ calcit.std.uuid/uuid-v7!
+                u2 $ calcit.std.uuid/uuid-v7!
+              assert= 36 $ &str:count u1
+              assert= true $ calcit.std.uuid/valid-uuid? u1
+              assert= true $ calcit.std.uuid/valid-uuid? u2
+              assert=
+                Some $ assert-type 7 UInt8
+                calcit.std.uuid/uuid-version u1
+              assert= false $ = u1 u2
+              match (calcit.std.uuid/uuid-v7-timestamp-ms u1)
+                (:none) (raise "|expected uuid-v7-timestamp-ms to return Some")
+                (:some ts1)
+                  match (calcit.std.uuid/uuid-v7-timestamp-ms u2)
+                    (:none) (raise "|expected uuid-v7-timestamp-ms to return Some")
+                    (:some ts2)
+                      do
+                        assert= true $ >= ts1 1700000000000
+                        assert= true $ <= ts1 ts2
+            :tags $ #{} :clock
+        'uuid-v7-from-parts $ %{} 'CodeEntry
+          :doc "|Deterministically construct a canonical lowercase time-ordered RFC 9562 UUIDv7 string from a 48-bit Unix epoch millisecond timestamp (Number or Int64 in 0..281474976710655) and 10 random bytes."
+          :code $ quote $ defn uuid-v7-from-parts (ts-ms rand-bytes)
+            if
+              not= (.len rand-bytes) 10
+              Result :err $ str "|uuid-v7-from-parts expected 10 random bytes, got " $ .len rand-bytes
+              match (number->int64 ts-ms)
+                (:err _)
+                  Result :err $ str "|uuid-v7-from-parts expected an exact integer millisecond timestamp in 0..281474976710655, got " ts-ms
+                (:ok ts-i64)
+                  if
+                    or (< ts-i64 0) (> ts-i64 281474976710655)
+                    Result :err $ str "|uuid-v7-from-parts timestamp out of 48-bit range 0..281474976710655: " ts-i64
+                    let
+                        ts-hex $ format-ts48-hex ts-i64
+                        r-hex $ buffer->hex rand-bytes
+                        p1 $ &str:slice ts-hex 0 8
+                        p2 $ &str:slice ts-hex 8 12
+                        p3 $ &str:concat |7 $ &str:slice r-hex 1 4
+                        var-ch $ variant10-nibble $ &str:slice r-hex 4 5
+                        p4 $ &str:concat var-ch $ &str:slice r-hex 5 8
+                        p5 $ &str:slice r-hex 8 20
+                      Result :ok $ str p1 |- p2 |- p3 |- p4 |- p5
+          :schema $ quote $ Fn Number Buffer
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |rfc9562-v7-vectors-ordering-and-errors)
+            :code $ quote $ let
+                rfc-rand $ &buffer 12 195 24 196 220 12 12 7 57 143
+                zeros10 $ &buffer 0 0 0 0 0 0 0 0 0 0
+                ones10 $ &buffer 255 255 255 255 255 255 255 255 255 255
+                ts-i64 $ assert-type 1645557742000 Int64
+              assert= (Result :ok |017f22e2-79b0-7cc3-98c4-dc0c0c07398f) (calcit.std.uuid/uuid-v7-from-parts 1645557742000 rfc-rand)
+              assert= (Result :ok |017f22e2-79b0-7cc3-98c4-dc0c0c07398f)
+                calcit.std.uuid/uuid-v7-from-parts ts-i64 $ &buffer 252 195 216 196 220 12 12 7 57 143
+              assert= (Result :ok |00000000-0000-7000-8000-000000000000) (calcit.std.uuid/uuid-v7-from-parts 0 zeros10)
+              assert= (Result :ok |ffffffff-ffff-7fff-bfff-ffffffffffff) (calcit.std.uuid/uuid-v7-from-parts 281474976710655 ones10)
+              match (calcit.std.uuid/uuid-v7-from-parts 1700000000000 ones10)
+                (:err err) (raise err)
+                (:ok earlier)
+                  match (calcit.std.uuid/uuid-v7-from-parts 1700000000001 zeros10)
+                    (:err err) (raise err)
+                    (:ok later)
+                      do
+                        assert= true $ < (.compare earlier later) 0
+                        assert= true $ calcit.std.uuid/valid-uuid? earlier
+                        assert= true $ calcit.std.uuid/valid-uuid? later
+                        assert=
+                          Some $ assert-type 7 UInt8
+                          calcit.std.uuid/uuid-version earlier
+                        assert= (Some 1700000000000) (calcit.std.uuid/uuid-v7-timestamp-ms earlier)
+                        assert= (Some 1700000000001) (calcit.std.uuid/uuid-v7-timestamp-ms later)
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v7-from-parts -1 zeros10
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v7-from-parts 281474976710656 zeros10
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v7-from-parts 100.5 zeros10
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v7-from-parts 100
+                &buffer 1 2 3 4 5 6 7 8 9
+              assert= true $ result:err? $ calcit.std.uuid/uuid-v7-from-parts 100
+                &buffer 1 2 3 4 5 6 7 8 9 10 11
+            :tags $ #{} :unit
+        'uuid-v7-timestamp-ms $ %{} 'CodeEntry
+          :doc "|Extract the 48-bit Unix epoch millisecond timestamp from a valid RFC 9562 UUIDv7 string, or None for non-v7/invalid inputs."
+          :code $ quote $ defn uuid-v7-timestamp-ms (s)
+            match (normalize-uuid-shape s)
+              (:none) None
+              (:some lower)
+                match (uuid-version lower)
+                  (:none) None
+                  (:some ver)
+                    if
+                      not= ver $ assert-type 7 UInt8
+                      , None $ let
+                          ts-hex $ &str:concat (&str:slice lower 0 8) (&str:slice lower 9 13)
+                        loop
+                            i 0
+                            acc 0
+                          if (&>= i 12) (Some acc)
+                            match
+                              hex-char->nibble $ &str:slice ts-hex i $ &+ i 1
+                              (:some nib)
+                                recur (&+ i 1)
+                                  &+ (&* acc 16) nib
+                              (:none) None
+          :schema $ quote $ Fn String
+            -> $ Option Number
+          :tests $ [] $ %{} 'TestEntry (:name |extract-v7-timestamp)
+            :code $ quote $ do
+              assert= (Some 1645557742000) (calcit.std.uuid/uuid-v7-timestamp-ms |017f22e2-79b0-7cc3-98c4-dc0c0c07398f)
+              assert= (Some 1645557742000) (calcit.std.uuid/uuid-v7-timestamp-ms |017F22E2-79B0-7CC3-98C4-DC0C0C07398F)
+              assert= (Some 0) (calcit.std.uuid/uuid-v7-timestamp-ms |00000000-0000-7000-8000-000000000000)
+              assert= (Some 281474976710655) (calcit.std.uuid/uuid-v7-timestamp-ms |ffffffff-ffff-7fff-bfff-ffffffffffff)
+              assert= None $ calcit.std.uuid/uuid-v7-timestamp-ms |919108f7-52d1-4320-9bac-f847db4148a8
+              assert= None $ calcit.std.uuid/uuid-v7-timestamp-ms calcit.std.uuid/nil-uuid
+            :tags $ #{} :unit
+        'uuid-version $ %{} 'CodeEntry
+          :doc "|Extract the RFC 9562 version number (1..8 as UInt8) from a valid standard UUID string. Returns None for Nil/Max UUIDs or invalid strings."
+          :code $ quote $ defn uuid-version (s)
+            match (normalize-uuid-shape s)
+              (:none) None
+              (:some lower)
+                if
+                  or (&= lower nil-uuid) (&= lower max-uuid)
+                  , None $ match
+                    hex-char->nibble $ &str:slice lower 14 15
+                    (:none) None
+                    (:some ver)
+                      match
+                        hex-char->nibble $ &str:slice lower 19 20
+                        (:none) None
+                        (:some var-nib)
+                          if
+                            and (&>= ver 1) (&<= ver 8) (&>= var-nib 8) (&<= var-nib 11)
+                            match (number->uint8 ver)
+                              (:ok u8) (Some u8)
+                              (:err _) None
+                            , None
+          :schema $ quote $ Fn String
+            -> $ Option UInt8
+          :tests $ [] $ %{} 'TestEntry (:name |rfc9562-versions)
+            :code $ quote $ do
+              assert=
+                Some $ assert-type 4 UInt8
+                calcit.std.uuid/uuid-version |919108f7-52d1-4320-9bac-f847db4148a8
+              assert=
+                Some $ assert-type 4 UInt8
+                calcit.std.uuid/uuid-version |919108F7-52D1-4320-ABAC-F847DB4148A8
+              assert=
+                Some $ assert-type 7 UInt8
+                calcit.std.uuid/uuid-version |017f22e2-79b0-7cc3-98c4-dc0c0c07398f
+              assert=
+                Some $ assert-type 1 UInt8
+                calcit.std.uuid/uuid-version |c232ab00-9414-11ec-b3c8-9f6bdeced846
+              assert=
+                Some $ assert-type 8 UInt8
+                calcit.std.uuid/uuid-version |2489e9ad-2ee2-8e00-8ec9-32d5f69181c0
+              assert= None $ calcit.std.uuid/uuid-version calcit.std.uuid/nil-uuid
+              assert= None $ calcit.std.uuid/uuid-version calcit.std.uuid/max-uuid
+              assert= None $ calcit.std.uuid/uuid-version |919108f7-52d1-0320-9bac-f847db4148a8
+              assert= None $ calcit.std.uuid/uuid-version |919108f7-52d1-9320-9bac-f847db4148a8
+              assert= None $ calcit.std.uuid/uuid-version |919108f7-52d1-4320-cbac-f847db4148a8
+              assert= None $ calcit.std.uuid/uuid-version |919108f7-52d1-4320-7bac-f847db4148a8
+              assert= None $ calcit.std.uuid/uuid-version |not-a-uuid
+            :tags $ #{} :unit
+        'valid-uuid? $ %{} 'CodeEntry
+          :doc "|Return true if s is a valid RFC 9562 UUID string (versions 1..8 with variant 10xx, or Nil/Max special UUIDs; case-insensitive hex)."
+          :code $ quote $ defn valid-uuid? (s)
+            match (normalize-uuid-shape s)
+              (:none) false
+              (:some lower)
+                if
+                  or (&= lower nil-uuid) (&= lower max-uuid)
+                  , true $ .some? $ uuid-version lower
+          :schema $ quote $ Fn String (-> Bool)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc9562-validation)
+            :code $ quote $ do
+              assert= true $ calcit.std.uuid/valid-uuid? |919108f7-52d1-4320-9bac-f847db4148a8
+              assert= true $ calcit.std.uuid/valid-uuid? |017F22E2-79B0-7CC3-98C4-DC0C0C07398F
+              assert= true $ calcit.std.uuid/valid-uuid? calcit.std.uuid/nil-uuid
+              assert= true $ calcit.std.uuid/valid-uuid? |FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF
+              assert= false $ calcit.std.uuid/valid-uuid? |
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e279b07cc398c4dc0c0c07398f
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2-79b0-7cc3-98c4-dc0c0c07398
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2-79b0-7cc3-98c4-dc0c0c07398ff
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2_79b0-7cc3-98c4-dc0c0c07398f
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2-79b0-7cc3-98c4-dc0c0c07398g
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2-79b0-0cc3-98c4-dc0c0c07398f
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2-79b0-9cc3-98c4-dc0c0c07398f
+              assert= false $ calcit.std.uuid/valid-uuid? |017f22e2-79b0-7cc3-c8c4-dc0c0c07398f
+              assert= false $ calcit.std.uuid/valid-uuid? |ffffffff-ffff-ffff-ffff-fffffffffff0
+            :tags $ #{} :unit
+        'variant10-nibble $ %{} 'CodeEntry
+          :doc "|Internal helper setting the RFC 9562 variant 10xx bits on the high nibble of octet 8."
+          :code $ quote $ defn variant10-nibble (ch)
+            match (hex-char->nibble ch)
+              (:some nib)
+                hex-nibble $ bit-or 8 $ bit-and nib 3
+              (:none) |8
+          :schema $ quote $ Fn String (-> String)
+          :tags $ #{} :internal
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns calcit.std.uuid
