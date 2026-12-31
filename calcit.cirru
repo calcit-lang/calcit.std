@@ -2278,6 +2278,279 @@
             -> $ Result DateParts String
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.date.wit
+    'calcit.std.deque $ %{} 'FileEntry
+      :defs $ {}
+        'Deque $ %{} 'CodeEntry
+          :doc "|Immutable persistent Banker's Deque storing front elements in forward order and back elements in reverse order."
+          :code $ quote $ defstruct Deque (:generics T)
+            :front $ List T
+            :back $ List T
+          :schema $ quote StructDef
+        'empty $ %{} 'CodeEntry (:doc "|Return an empty Deque.")
+          :code $ quote $ defn empty ()
+            Deque :front ([]) :back $ []
+          :schema $ quote $ Fn
+            -> $ Deque T
+            :generics T
+          :tests $ [] $ %{} 'TestEntry (:name |empty-basics)
+            :code $ quote $ let
+                dq $ calcit.std.deque/empty
+              assert= true $ calcit.std.deque/empty? dq
+              assert= 0 $ calcit.std.deque/len dq
+              assert= ([]) (calcit.std.deque/to-list dq)
+              assert= None $ calcit.std.deque/peek-front dq
+              assert= None $ calcit.std.deque/peek-back dq
+              assert= None $ calcit.std.deque/pop-front dq
+              assert= None $ calcit.std.deque/pop-back dq
+            :tags $ #{} :unit
+        'empty? $ %{} 'CodeEntry
+          :doc "|Return true when the Deque contains no elements."
+          :code $ quote $ defn empty? (dq)
+            &= 0 $ &+
+              count $ :front dq
+              count $ :back dq
+          :schema $ quote $ Fn (Deque T) (-> Bool) (:generics T)
+        'from-list $ %{} 'CodeEntry
+          :doc "|Build a Deque from a List preserving front-to-back order."
+          :code $ quote $ defn from-list (xs)
+            rebalance $ Deque :front xs :back $ []
+          :schema $ quote $ Fn (List T)
+            -> $ Deque T
+            :generics T
+          :tests $ [] $ %{} 'TestEntry (:name |from-list-to-list-roundtrip)
+            :code $ quote $ do
+              assert= ([])
+                calcit.std.deque/to-list $ calcit.std.deque/from-list $ []
+              assert= ([] 42)
+                calcit.std.deque/to-list $ calcit.std.deque/from-list $ [] 42
+              assert= ([] 1 2 3 4 5)
+                calcit.std.deque/to-list $ calcit.std.deque/from-list $ [] 1 2 3 4 5
+              assert= ([] |a |b |c)
+                calcit.std.deque/to-list $ calcit.std.deque/from-list $ [] |a |b |c
+            :tags $ #{} :unit
+        'len $ %{} 'CodeEntry (:doc "|Return the number of elements in the Deque.")
+          :code $ quote $ defn len (dq)
+            &+
+              count $ :front dq
+              count $ :back dq
+          :schema $ quote $ Fn (Deque T) (-> Number) (:generics T)
+        'mk-pair $ %{} 'CodeEntry (:doc "|Internal helper constructing a typed 2-tuple.")
+          :code $ quote $ defn mk-pair (a b) ([] a b)
+          :schema $ quote $ Fn A B
+            -> $ Tuple A B
+            :generics A B
+          :tags $ #{} :internal
+        'peek-back $ %{} 'CodeEntry
+          :doc "|Return Some back element, or None if the Deque is empty."
+          :code $ quote $ defn peek-back (dq)
+            let
+                front $ :front dq
+                back $ :back dq
+              cond
+                  &> (count back) 0
+                  Some $ &list:nth back 0
+                (&> (count front) 0)
+                  Some $ &list:nth front $ &- (count front) 1
+                true None
+          :schema $ quote $ Fn (Deque T)
+            -> $ Option T
+            :generics T
+        'peek-front $ %{} 'CodeEntry
+          :doc "|Return Some front element, or None if the Deque is empty."
+          :code $ quote $ defn peek-front (dq)
+            let
+                front $ :front dq
+                back $ :back dq
+              cond
+                  &> (count front) 0
+                  Some $ &list:nth front 0
+                (&> (count back) 0)
+                  Some $ &list:nth back $ &- (count back) 1
+                true None
+          :schema $ quote $ Fn (Deque T)
+            -> $ Option T
+            :generics T
+        'pop-back $ %{} 'CodeEntry
+          :doc "|Remove and return the back element along with the remaining Deque, or None if empty."
+          :code $ quote $ defn pop-back (dq)
+            let
+                front $ :front dq
+                back $ :back dq
+                flen $ count front
+                blen $ count back
+              cond
+                  &> blen 0
+                  Some $ mk-pair (&list:nth back 0)
+                    rebalance $ Deque :front front :back $ slice back 1 None
+                (&= flen 1)
+                  Some $ mk-pair (&list:nth front 0)
+                    Deque :front ([]) :back $ []
+                (&> flen 1)
+                  let
+                      balanced $ rebalance dq
+                      bb $ :back balanced
+                    Some $ mk-pair (&list:nth bb 0)
+                      rebalance $ Deque :front (:front balanced) :back $ slice bb 1 None
+                true None
+          :schema $ quote $ Fn (Deque T)
+            -> $ Option $ Tuple T (Deque T)
+            :generics T
+          :tests $ []
+            %{} 'TestEntry (:name |pop-back-and-mixed-ends)
+              :code $ quote $ let
+                  dq $ calcit.std.deque/from-list $ [] |a |b |c |d |e
+                match (calcit.std.deque/pop-back dq)
+                  (:none) (raise |expected-e)
+                  (:some p1)
+                    let[] (v1 d1) p1 (assert= |e v1)
+                      assert= ([] |a |b |c |d) (calcit.std.deque/to-list d1)
+                      match (calcit.std.deque/pop-front d1)
+                        (:none) (raise |expected-a)
+                        (:some p2)
+                          let[] (v2 d2) p2 (assert= |a v2)
+                            assert= ([] |b |c |d) (calcit.std.deque/to-list d2)
+                            let
+                                d3 $ calcit.std.deque/push-front (calcit.std.deque/push-back d2 |z) |x
+                              assert= ([] |x |b |c |d |z) (calcit.std.deque/to-list d3)
+                              assert= ([] |a |b |c |d |e) (calcit.std.deque/to-list dq)
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |single-element-and-drain-from-back)
+              :code $ quote $ let
+                  d1 $ calcit.std.deque/push-front (calcit.std.deque/empty) 99
+                assert= (Some 99) (calcit.std.deque/peek-front d1)
+                assert= (Some 99) (calcit.std.deque/peek-back d1)
+                match (calcit.std.deque/pop-back d1)
+                  (:none) (raise |expected-99)
+                  (:some pair)
+                    let[] (v rem-dq) pair (assert= 99 v)
+                      assert= true $ calcit.std.deque/empty? rem-dq
+                let
+                    dq $ calcit.std.deque/from-list $ range 8
+                    rev $ loop
+                        cur dq
+                        out $ []
+                      match (calcit.std.deque/pop-back cur)
+                        (:none) out
+                        (:some pair)
+                          let[] (v next-dq) pair $ recur next-dq $ conj out v
+                  assert=
+                    [] 7 6 5 4 3 2 1 0
+                    , rev
+              :tags $ #{} :unit
+        'pop-front $ %{} 'CodeEntry
+          :doc "|Remove and return the front element along with the remaining Deque, or None if empty."
+          :code $ quote $ defn pop-front (dq)
+            let
+                front $ :front dq
+                back $ :back dq
+                flen $ count front
+                blen $ count back
+              cond
+                  &> flen 0
+                  Some $ mk-pair (&list:nth front 0)
+                    rebalance $ Deque :front (slice front 1 None) :back back
+                (&= blen 1)
+                  Some $ mk-pair (&list:nth back 0)
+                    Deque :front ([]) :back $ []
+                (&> blen 1)
+                  let
+                      balanced $ rebalance dq
+                      bf $ :front balanced
+                    Some $ mk-pair (&list:nth bf 0)
+                      rebalance $ Deque :front (slice bf 1 None) :back $ :back balanced
+                true None
+          :schema $ quote $ Fn (Deque T)
+            -> $ Option $ Tuple T (Deque T)
+            :generics T
+          :tests $ [] $ %{} 'TestEntry (:name |fifo-queue-and-rebalance)
+            :code $ quote $ let
+                dq $ loop
+                    i 0
+                    acc $ calcit.std.deque/from-list $ [] 0
+                  if (&>= i 11) acc $ recur (&+ i 1)
+                    calcit.std.deque/push-back acc $ &+ i 1
+              assert= 12 $ calcit.std.deque/len dq
+              assert= (Some 0) (calcit.std.deque/peek-front dq)
+              assert= (Some 11) (calcit.std.deque/peek-back dq)
+              let
+                  drained $ loop
+                      cur dq
+                      out $ []
+                    match (calcit.std.deque/pop-front cur)
+                      (:none) out
+                      (:some pair)
+                        let[] (item next-dq) pair $ recur next-dq $ conj out item
+                assert= (range 12) drained
+                assert= 12 $ calcit.std.deque/len dq
+            :tags $ #{} :unit
+        'push-back $ %{} 'CodeEntry
+          :doc "|Return a new Deque with item appended to the back."
+          :code $ quote $ defn push-back (dq item)
+            rebalance $ Deque :front (:front dq) :back $ prepend (:back dq) item
+          :schema $ quote $ Fn (Deque T) T
+            -> $ Deque T
+            :generics T
+        'push-front $ %{} 'CodeEntry
+          :doc "|Return a new Deque with item prepended to the front."
+          :code $ quote $ defn push-front (dq item)
+            rebalance $ Deque :front
+              prepend (:front dq) item
+              , :back $ :back dq
+          :schema $ quote $ Fn (Deque T) T
+            -> $ Deque T
+            :generics T
+          :tests $ [] $ %{} 'TestEntry (:name |push-front-and-back-persistence)
+            :code $ quote $ let
+                d0 $ calcit.std.deque/empty
+                d1 $ calcit.std.deque/push-back d0 2
+                d2 $ calcit.std.deque/push-front d1 1
+                d3 $ calcit.std.deque/push-back d2 3
+                d4 $ calcit.std.deque/push-front d3 0
+              assert= 0 $ calcit.std.deque/len d0
+              assert= ([] 2) (calcit.std.deque/to-list d1)
+              assert= ([] 1 2) (calcit.std.deque/to-list d2)
+              assert= ([] 1 2 3) (calcit.std.deque/to-list d3)
+              assert= ([] 0 1 2 3) (calcit.std.deque/to-list d4)
+              assert= (Some 0) (calcit.std.deque/peek-front d4)
+              assert= (Some 3) (calcit.std.deque/peek-back d4)
+            :tags $ #{} :unit
+        'rebalance $ %{} 'CodeEntry
+          :doc "|Internal helper maintaining the Banker's Deque invariant so neither side is empty when length >= 2."
+          :code $ quote $ defn rebalance (dq)
+            let
+                front $ :front dq
+                back $ :back dq
+                flen $ count front
+                blen $ count back
+              cond
+                  and (&= flen 0) (&> blen 1)
+                  let
+                      mid $ floor $ &/ blen 2
+                      new-back $ slice back 0 $ Some mid
+                      new-front $ reverse $ slice back mid None
+                    Deque :front new-front :back new-back
+                (and (&= blen 0) (&> flen 1))
+                  let
+                      mid $ floor $ &/ flen 2
+                      new-front $ slice front 0 $ Some mid
+                      new-back $ reverse $ slice front mid None
+                    Deque :front new-front :back new-back
+                true dq
+          :schema $ quote $ Fn (Deque T)
+            -> $ Deque T
+            :generics T
+          :tags $ #{} :internal
+        'to-list $ %{} 'CodeEntry
+          :doc "|Convert a Deque into a List in front-to-back order."
+          :code $ quote $ defn to-list (dq)
+            &list:concat (:front dq)
+              reverse $ :back dq
+          :schema $ quote $ Fn (Deque T)
+            -> $ List T
+            :generics T
+      :ns $ %{} 'NsEntry
+        :doc "|Immutable persistent Banker's Deque (double-ended queue) for pure Static Core across Native, JS, and WASM/WASI."
+        :code $ quote $ ns calcit.std.deque
     'calcit.std.encoding $ %{} 'FileEntry
       :defs $ {}
         'b64-char-val $ %{} 'CodeEntry (:doc "|Internal Base64/Base64URL sextet decoder.")
@@ -3183,6 +3456,217 @@
           :schema $ quote $ Fn Buffer (-> String)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.hash.wit
+    'calcit.std.heap $ %{} 'FileEntry
+      :defs $ {}
+        'HeapEntry $ %{} 'CodeEntry
+          :doc "|Priority-value entry stored in and returned from MinHeap."
+          :code $ quote $ defstruct HeapEntry (:generics V) (:priority Number) (:value V)
+          :schema $ quote StructDef
+        'MinHeap $ %{} 'CodeEntry
+          :doc "|Immutable persistent Leftist Min-Heap keyed by Number priority (:node rank size priority value left right)."
+          :code $ quote $ defenum MinHeap (:generics V) (:empty)
+            :node Number Number Number V (MinHeap V) (MinHeap V)
+          :schema $ quote EnumDef
+        'empty $ %{} 'CodeEntry (:doc "|Return an empty MinHeap.")
+          :code $ quote $ defn empty () (MinHeap :empty)
+          :schema $ quote $ Fn
+            -> $ MinHeap V
+            :generics V
+          :tests $ [] $ %{} 'TestEntry (:name |empty-basics)
+            :code $ quote $ let
+                h $ calcit.std.heap/empty
+              assert= true $ calcit.std.heap/empty? h
+              assert= 0 $ calcit.std.heap/len h
+              assert= None $ calcit.std.heap/peek h
+              assert= None $ calcit.std.heap/pop h
+            :tags $ #{} :unit
+        'empty? $ %{} 'CodeEntry
+          :doc "|Return true when the MinHeap contains no elements."
+          :code $ quote $ defn empty? (h)
+            match h
+              (:empty) true
+              (:node _ _ _ _ _ _) false
+          :schema $ quote $ Fn (MinHeap V) (-> Bool) (:generics V)
+        'from-list $ %{} 'CodeEntry
+          :doc "|Build a MinHeap from a List of HeapEntry values in O(n) time via bottom-up pairwise merging."
+          :code $ quote $ defn from-list (entries)
+            let
+                singletons $ .map entries $ fn (e)
+                  MinHeap :node 1 1 (:priority e) (:value e) (MinHeap :empty) (MinHeap :empty)
+              loop
+                  cur singletons
+                let
+                    n $ count cur
+                  cond
+                      &= n 0
+                      MinHeap :empty
+                    (&= n 1) (&list:nth cur 0)
+                    true $ recur $ merge-pairs cur
+          :schema $ quote $ Fn
+            List $ HeapEntry V
+            -> $ MinHeap V
+            :generics V
+          :tests $ [] $ %{} 'TestEntry (:name |from-list-heapsort-and-negatives)
+            :code $ quote $ do
+              assert= true $ calcit.std.heap/empty? $ calcit.std.heap/from-list ([])
+              let
+                  entries $ [] (calcit.std.heap/HeapEntry :priority 4 :value |d) (calcit.std.heap/HeapEntry :priority -2 :value |neg) (calcit.std.heap/HeapEntry :priority 10 :value |ten) (calcit.std.heap/HeapEntry :priority 0 :value |zero) (calcit.std.heap/HeapEntry :priority 4 :value |d2) (calcit.std.heap/HeapEntry :priority 1 :value |one)
+                  h $ calcit.std.heap/from-list entries
+                  drained $ loop
+                      cur h
+                      out $ []
+                    match (calcit.std.heap/pop cur)
+                      (:none) out
+                      (:some pair)
+                        let[] (entry next-h) pair $ recur next-h $ conj out (:priority entry)
+                assert= 6 $ calcit.std.heap/len h
+                assert= ([] -2 0 1 4 4 10) drained
+            :tags $ #{} :unit
+        'heap-rank $ %{} 'CodeEntry
+          :doc "|Internal helper returning the right-spine rank of a leftist heap node."
+          :code $ quote $ defn heap-rank (h)
+            match h
+              (:empty) 0
+              (:node r _ _ _ _ _) r
+          :schema $ quote $ Fn (MinHeap V) (-> Number) (:generics V)
+          :tags $ #{} :internal
+        'len $ %{} 'CodeEntry
+          :doc "|Return the number of elements in the MinHeap in O(1) time."
+          :code $ quote $ defn len (h)
+            match h
+              (:empty) 0
+              (:node _ sz _ _ _ _) sz
+          :schema $ quote $ Fn (MinHeap V) (-> Number) (:generics V)
+        'make-node $ %{} 'CodeEntry
+          :doc "|Internal helper constructing a leftist node preserving rank(left) >= rank(right)."
+          :code $ quote $ defn make-node (priority value left right)
+            let
+                rl $ heap-rank left
+                rr $ heap-rank right
+                sz $ &+ 1 $ &+ (len left) (len right)
+              if (&>= rl rr)
+                MinHeap :node (&+ rr 1) sz priority value left right
+                MinHeap :node (&+ rl 1) sz priority value right left
+          :schema $ quote $ Fn Number V (MinHeap V) (MinHeap V)
+            -> $ MinHeap V
+            :generics V
+          :tags $ #{} :internal
+        'merge $ %{} 'CodeEntry (:doc "|Merge two MinHeaps in O(log n + log m) time.")
+          :code $ quote $ defn merge (h1 h2)
+            match h1
+              (:empty) h2
+              (:node _ _ p1 v1 l1 r1)
+                match h2
+                  (:empty) h1
+                  (:node _ _ p2 v2 l2 r2)
+                    if (&<= p1 p2)
+                      make-node p1 v1 l1 $ calcit.std.heap/merge r1 h2
+                      make-node p2 v2 l2 $ calcit.std.heap/merge h1 r2
+          :schema $ quote $ Fn (MinHeap V) (MinHeap V)
+            -> $ MinHeap V
+            :generics V
+          :tests $ [] $ %{} 'TestEntry (:name |merge-heaps-preserves-order)
+            :code $ quote $ let
+                h1 $ calcit.std.heap/from-list $ [] (calcit.std.heap/HeapEntry :priority 5 :value |five) (calcit.std.heap/HeapEntry :priority 1 :value |one) (calcit.std.heap/HeapEntry :priority 9 :value |nine)
+                h2 $ calcit.std.heap/from-list $ [] (calcit.std.heap/HeapEntry :priority 2 :value |two) (calcit.std.heap/HeapEntry :priority 8 :value |eight) (calcit.std.heap/HeapEntry :priority 0 :value |zero)
+                hm $ calcit.std.heap/merge h1 h2
+              assert= 3 $ calcit.std.heap/len h1
+              assert= 3 $ calcit.std.heap/len h2
+              assert= 6 $ calcit.std.heap/len hm
+              let
+                  sorted $ loop
+                      cur hm
+                      out $ []
+                    match (calcit.std.heap/pop cur)
+                      (:none) out
+                      (:some pair)
+                        let[] (entry next-h) pair $ recur next-h $ conj out (:priority entry)
+                assert= ([] 0 1 2 5 8 9) sorted
+            :tags $ #{} :unit
+        'merge-pairs $ %{} 'CodeEntry
+          :doc "|Internal helper performing one bottom-up pairwise merge pass over a list of heaps."
+          :code $ quote $ defn merge-pairs (heaps)
+            let
+                total $ count heaps
+              loop
+                  idx 0
+                  acc $ []
+                cond
+                    &>= idx total
+                    , acc
+                  (&>= (&+ idx 1) total)
+                    conj acc $ &list:nth heaps idx
+                  true $ recur (&+ idx 2)
+                    conj acc $ calcit.std.heap/merge (&list:nth heaps idx)
+                      &list:nth heaps $ &+ idx 1
+          :schema $ quote $ Fn
+            List $ MinHeap V
+            -> $ List $ MinHeap V
+            :generics V
+          :tags $ #{} :internal
+        'mk-pair $ %{} 'CodeEntry (:doc "|Internal helper constructing a typed 2-tuple.")
+          :code $ quote $ defn mk-pair (a b) ([] a b)
+          :schema $ quote $ Fn A B
+            -> $ Tuple A B
+            :generics A B
+          :tags $ #{} :internal
+        'peek $ %{} 'CodeEntry
+          :doc "|Return Some minimum HeapEntry, or None if the MinHeap is empty."
+          :code $ quote $ defn peek (h)
+            match h
+              (:empty) None
+              (:node _ _ p v _ _)
+                Some $ HeapEntry :priority p :value v
+          :schema $ quote $ Fn (MinHeap V)
+            -> $ Option $ HeapEntry V
+            :generics V
+        'pop $ %{} 'CodeEntry
+          :doc "|Remove and return the minimum HeapEntry along with the remaining MinHeap, or None if empty."
+          :code $ quote $ defn pop (h)
+            match h
+              (:empty) None
+              (:node _ _ p v l r)
+                Some $ mk-pair (HeapEntry :priority p :value v) (calcit.std.heap/merge l r)
+          :schema $ quote $ Fn (MinHeap V)
+            -> $ Option $ Tuple (HeapEntry V) (MinHeap V)
+            :generics V
+        'push $ %{} 'CodeEntry
+          :doc "|Return a new MinHeap with (priority, value) inserted."
+          :code $ quote $ defn push (h priority value)
+            calcit.std.heap/merge h $ MinHeap :node 1 1 priority value (MinHeap :empty) (MinHeap :empty)
+          :schema $ quote $ Fn (MinHeap V) Number V
+            -> $ MinHeap V
+            :generics V
+          :tests $ [] $ %{} 'TestEntry (:name |push-peek-pop-and-persistence)
+            :code $ quote $ let
+                h0 $ calcit.std.heap/empty
+                h1 $ calcit.std.heap/push h0 10 |ten
+                h2 $ calcit.std.heap/push h1 3 |three
+                h3 $ calcit.std.heap/push h2 7 |seven
+                h4 $ calcit.std.heap/push h3 3 |three-b
+              assert= 0 $ calcit.std.heap/len h0
+              assert= 1 $ calcit.std.heap/len h1
+              assert= 4 $ calcit.std.heap/len h4
+              assert=
+                Some $ calcit.std.heap/HeapEntry :priority 3 :value |three
+                calcit.std.heap/peek h4
+              match (calcit.std.heap/pop h4)
+                (:none) (raise |expected-entry)
+                (:some p1)
+                  let[] (e1 r1) p1
+                    assert= 3 $ :priority e1
+                    assert= 3 $ calcit.std.heap/len r1
+                    assert= 4 $ calcit.std.heap/len h4
+                    match (calcit.std.heap/pop r1)
+                      (:none) (raise |expected-second)
+                      (:some p2)
+                        let[] (e2 r2) p2
+                          assert= 3 $ :priority e2
+                          assert= 2 $ calcit.std.heap/len r2
+            :tags $ #{} :unit
+      :ns $ %{} 'NsEntry
+        :doc "|Immutable persistent Leftist Min-Heap keyed by Number priority for pure Static Core across Native, JS, and WASM/WASI."
+        :code $ quote $ ns calcit.std.heap
     'calcit.std.log $ %{} 'FileEntry
       :defs $ {}
         'LogEntry $ %{} 'CodeEntry
@@ -3502,6 +3986,247 @@
           :tags $ #{} :internal
       :ns $ %{} 'NsEntry $ :code
         quote $ ns calcit.std.log
+    'calcit.std.lru $ %{} 'FileEntry
+      :defs $ {}
+        'LruCache $ %{} 'CodeEntry
+          :doc "|Immutable persistent amortized O(1) LRU cache using monotonic ticks and dual persistent maps."
+          :code $ quote $ defstruct LruCache (:generics K V) (:capacity Number)
+            :entries $ Map K $ LruEntry V
+            :ticks $ Map Number K
+            :min-tick Number
+            :next-tick Number
+          :schema $ quote StructDef
+        'LruEntry $ %{} 'CodeEntry
+          :doc "|Internal value + monotonic access tick stored in LruCache."
+          :code $ quote $ defstruct LruEntry (:generics V) (:value V) (:tick Number)
+          :schema $ quote StructDef
+        'contains-key? $ %{} 'CodeEntry
+          :doc "|Return true when key exists in the LruCache without affecting recency."
+          :code $ quote $ defn contains-key? (cache k)
+            .contains-key? (:entries cache) k
+          :schema $ quote $ Fn (LruCache K V) K (-> Bool) (:generics K V)
+        'empty? $ %{} 'CodeEntry
+          :doc "|Return true when the LruCache contains no entries."
+          :code $ quote $ defn empty? (cache)
+            &= 0 $ count $ :entries cache
+          :schema $ quote $ Fn (LruCache K V) (-> Bool) (:generics K V)
+        'evict-oldest $ %{} 'CodeEntry
+          :doc "|Internal helper advancing min-tick to evict the least-recently-used entry in amortized O(1) time."
+          :code $ quote $ defn evict-oldest (cache)
+            let
+                entries $ :entries cache
+                ticks $ :ticks cache
+                limit $ :next-tick cache
+              loop
+                  t $ :min-tick cache
+                if (&>= t limit)
+                  LruCache :capacity (:capacity cache) :entries entries :ticks ticks :min-tick limit :next-tick limit
+                  match (.get ticks t)
+                    (:none)
+                      recur $ &+ t 1
+                    (:some oldest-k)
+                      let
+                          new-entries $ dissoc entries oldest-k
+                          new-ticks $ dissoc ticks t
+                        LruCache :capacity (:capacity cache) :entries new-entries :ticks new-ticks :min-tick (&+ t 1) :next-tick limit
+          :schema $ quote $ Fn (LruCache K V)
+            -> $ LruCache K V
+            :generics K V
+          :tags $ #{} :internal
+        'get $ %{} 'CodeEntry
+          :doc "|Look up key and return [Option V, updated LruCache] with key promoted to most-recently-used on hit."
+          :code $ quote $ defn get (cache k)
+            match
+              .get (:entries cache) k
+              (:none) (mk-pair None cache)
+              (:some entry)
+                let
+                    old-tick $ :tick entry
+                    tick $ :next-tick cache
+                    entries $ assoc (:entries cache) k $ LruEntry :value (:value entry) :tick tick
+                    ticks $ assoc
+                      dissoc (:ticks cache) old-tick
+                      , tick k
+                    next-cache $ LruCache :capacity (:capacity cache) :entries entries :ticks ticks :min-tick (:min-tick cache) :next-tick $ &+ tick 1
+                  mk-pair
+                    Some $ :value entry
+                    , next-cache
+          :schema $ quote $ Fn (LruCache K V) K
+            -> $ Tuple (Option V) (LruCache K V)
+            :generics K V
+          :tests $ []
+            %{} 'TestEntry (:name |get-promotes-recency-and-evicts-lru)
+              :code $ quote $ let
+                  c0 $ calcit.std.lru/new 2
+                  c1 $ calcit.std.lru/put (calcit.std.lru/put c0 |a 1) |b 2
+                  r1 $ calcit.std.lru/get c1 |a
+                let[] (va c2) r1
+                  assert= (Some 1) va
+                  let
+                      c3 $ calcit.std.lru/put c2 |c 3
+                    assert= 2 $ calcit.std.lru/len c3
+                    assert= true $ calcit.std.lru/contains-key? c3 |a
+                    assert= false $ calcit.std.lru/contains-key? c3 |b
+                    assert= true $ calcit.std.lru/contains-key? c3 |c
+                    assert= (Some 1) (calcit.std.lru/peek c3 |a)
+                    assert= None $ calcit.std.lru/peek c3 |b
+                    assert= (Some 3) (calcit.std.lru/peek c3 |c)
+                    assert= (Some 2) (calcit.std.lru/peek c1 |b)
+                let
+                    rmiss $ calcit.std.lru/get c1 |missing
+                  let[] (vm cm) rmiss (assert= None vm)
+                    assert= 2 $ calcit.std.lru/len cm
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |capacity-one-and-stale-tick-skipping)
+              :code $ quote $ let
+                  c0 $ calcit.std.lru/new 1
+                  c1 $ calcit.std.lru/put c0 |k1 10
+                  c2 $ calcit.std.lru/put c1 |k1 11
+                  c3 $ calcit.std.lru/put c2 |k2 20
+                assert= 1 $ calcit.std.lru/len c3
+                assert= None $ calcit.std.lru/peek c3 |k1
+                assert= (Some 20) (calcit.std.lru/peek c3 |k2)
+                let
+                    d0 $ calcit.std.lru/put
+                      calcit.std.lru/put (calcit.std.lru/new 2) |a 1
+                      , |b 2
+                  let[] (_ d1) (calcit.std.lru/get d0 |a)
+                    let[] (_ d2) (calcit.std.lru/get d1 |a)
+                      let[] (_ d3) (calcit.std.lru/get d2 |a)
+                        let
+                            d4 $ calcit.std.lru/put d3 |c 3
+                            d5 $ calcit.std.lru/put d4 |d 4
+                          assert= (Some 1) (calcit.std.lru/peek d4 |a)
+                          assert= None $ calcit.std.lru/peek d4 |b
+                          assert= (Some 3) (calcit.std.lru/peek d4 |c)
+                          assert= None $ calcit.std.lru/peek d5 |a
+                          assert= (Some 3) (calcit.std.lru/peek d5 |c)
+                          assert= (Some 4) (calcit.std.lru/peek d5 |d)
+              :tags $ #{} :unit
+        'len $ %{} 'CodeEntry
+          :doc "|Return the current number of entries in the LruCache."
+          :code $ quote $ defn len (cache)
+            count $ :entries cache
+          :schema $ quote $ Fn (LruCache K V) (-> Number) (:generics K V)
+        'mk-pair $ %{} 'CodeEntry (:doc "|Internal helper constructing a typed 2-tuple.")
+          :code $ quote $ defn mk-pair (a b) ([] a b)
+          :schema $ quote $ Fn A B
+            -> $ Tuple A B
+            :generics A B
+          :tags $ #{} :internal
+        'new $ %{} 'CodeEntry
+          :doc "|Create an empty immutable LruCache with the given non-negative integer capacity."
+          :code $ quote $ defn new (capacity)
+            let
+                cap $ if (&<= capacity 0) 0 $ floor capacity
+              LruCache :capacity cap :entries ({}) :ticks ({}) :min-tick 0 :next-tick 0
+          :schema $ quote $ Fn Number
+            -> $ LruCache K V
+            :generics K V
+          :tests $ [] $ %{} 'TestEntry (:name |new-and-zero-capacity)
+            :code $ quote $ let
+                c0 $ calcit.std.lru/new 0
+                c1 $ calcit.std.lru/put c0 |a 1
+                cneg $ calcit.std.lru/new -5
+                cneg1 $ calcit.std.lru/put cneg |a 1
+              assert= true $ calcit.std.lru/empty? c0
+              assert= 0 $ calcit.std.lru/len c0
+              assert= 0 $ calcit.std.lru/len c1
+              assert= None $ calcit.std.lru/peek c1 |a
+              assert= 0 $ calcit.std.lru/len cneg1
+            :tags $ #{} :unit
+        'peek $ %{} 'CodeEntry (:doc "|Look up key without updating recency order.")
+          :code $ quote $ defn peek (cache k)
+            match
+              .get (:entries cache) k
+              (:none) None
+              (:some entry)
+                Some $ :value entry
+          :schema $ quote $ Fn (LruCache K V) K
+            -> $ Option V
+            :generics K V
+        'put $ %{} 'CodeEntry
+          :doc "|Insert or update key with value, promoting it to most-recently-used and evicting the least-recently-used key when at capacity."
+          :code $ quote $ defn put (cache k v)
+            let
+                cap $ :capacity cache
+              if (&<= cap 0) cache $ let
+                  entries $ :entries cache
+                  ticks $ :ticks cache
+                  tick $ :next-tick cache
+                match (.get entries k)
+                  (:some existing)
+                    let
+                        new-entries $ assoc entries k $ LruEntry :value v :tick tick
+                        new-ticks $ assoc
+                          dissoc ticks $ :tick existing
+                          , tick k
+                      LruCache :capacity cap :entries new-entries :ticks new-ticks :min-tick (:min-tick cache) :next-tick $ &+ tick 1
+                  (:none)
+                    let
+                        base $ if
+                          &>= (count entries) cap
+                          evict-oldest cache
+                          , cache
+                        t $ :next-tick base
+                        new-entries $ assoc (:entries base) k $ LruEntry :value v :tick t
+                        new-ticks $ assoc (:ticks base) t k
+                      LruCache :capacity cap :entries new-entries :ticks new-ticks :min-tick (:min-tick base) :next-tick $ &+ t 1
+          :schema $ quote $ Fn (LruCache K V) K V
+            -> $ LruCache K V
+            :generics K V
+          :tests $ [] $ %{} 'TestEntry (:name |put-overwrite-and-number-keys)
+            :code $ quote $ let
+                c0 $ calcit.std.lru/new 2
+                c1 $ calcit.std.lru/put (calcit.std.lru/put c0 1 |one) 2 |two
+                c2 $ calcit.std.lru/put c1 1 |ONE
+                c3 $ calcit.std.lru/put c2 3 |three
+              assert= 2 $ calcit.std.lru/len c3
+              assert= (Some |ONE) (calcit.std.lru/peek c3 1)
+              assert= None $ calcit.std.lru/peek c3 2
+              assert= (Some |three) (calcit.std.lru/peek c3 3)
+              assert= (Some |one) (calcit.std.lru/peek c1 1)
+            :tags $ #{} :unit
+        'remove $ %{} 'CodeEntry
+          :doc "|Return a new LruCache with key removed if present."
+          :code $ quote $ defn remove (cache k)
+            match
+              .get (:entries cache) k
+              (:none) cache
+              (:some entry)
+                let
+                    new-entries $ dissoc (:entries cache) k
+                    new-ticks $ dissoc (:ticks cache) (:tick entry)
+                    next-t $ :next-tick cache
+                    new-min $ if
+                      &= 0 $ count new-entries
+                      , next-t $ :min-tick cache
+                  LruCache :capacity (:capacity cache) :entries new-entries :ticks new-ticks :min-tick new-min :next-tick next-t
+          :schema $ quote $ Fn (LruCache K V) K
+            -> $ LruCache K V
+            :generics K V
+          :tests $ [] $ %{} 'TestEntry (:name |remove-and-reuse-capacity)
+            :code $ quote $ let
+                c0 $ calcit.std.lru/new 2
+                c1 $ calcit.std.lru/put (calcit.std.lru/put c0 |a 10) |b 20
+                c2 $ calcit.std.lru/remove c1 |a
+                c3 $ calcit.std.lru/put c2 |c 30
+                c4 $ calcit.std.lru/remove c3 |nonexistent
+              assert= 1 $ calcit.std.lru/len c2
+              assert= false $ calcit.std.lru/contains-key? c2 |a
+              assert= true $ calcit.std.lru/contains-key? c2 |b
+              assert= 2 $ calcit.std.lru/len c3
+              assert= (Some 20) (calcit.std.lru/peek c3 |b)
+              assert= (Some 30) (calcit.std.lru/peek c3 |c)
+              assert= 2 $ calcit.std.lru/len c4
+              let
+                  c5 $ calcit.std.lru/remove (calcit.std.lru/remove c3 |b) |c
+                assert= true $ calcit.std.lru/empty? c5
+                assert= 2 $ calcit.std.lru/len c1
+            :tags $ #{} :unit
+      :ns $ %{} 'NsEntry
+        :doc "|Immutable persistent amortized O(1) LRU cache for pure Static Core across Native, JS, and WASM/WASI."
+        :code $ quote $ ns calcit.std.lru
     'calcit.std.path $ %{} 'FileEntry
       :defs $ {}
         'find-ext-dot-index $ %{} 'CodeEntry
@@ -6183,11 +6908,53 @@
                 Result :ok $ CalendarDate :year 2026 :month 12 :day 31
                 parse-ymd |2026-12-31
               let
+                  dq0 $ deque/from-list $ [] 2 3
+                  dq1 $ deque/push-back (deque/push-front dq0 1) 4
+                assert= 4 $ deque/len dq1
+                assert= ([] 1 2 3 4) (deque/to-list dq1)
+                match (deque/pop-front dq1)
+                  (:none) (raise |deque-empty)
+                  (:some pair)
+                    let[] (first-v dq2) pair (assert= 1 first-v)
+                      match (deque/pop-back dq2)
+                        (:none) (raise |deque-empty)
+                        (:some pair2)
+                          let[] (last-v dq3) pair2 (assert= 4 last-v)
+                            assert= ([] 2 3) (deque/to-list dq3)
+              let
+                  h0 $ heap/push
+                    heap/push (heap/empty) 5 |five
+                    , 1 |one
+                  h1 $ heap/push h0 3 |three
+                assert= 3 $ heap/len h1
+                match (heap/pop h1)
+                  (:none) (raise |heap-empty)
+                  (:some pair)
+                    let[] (entry h2) pair
+                      assert= 1 $ :priority entry
+                      assert= |one $ :value entry
+                      assert= 2 $ heap/len h2
+              let
+                  c0 $ lru/put
+                    lru/put (lru/new 2) |a 10
+                    , |b 20
+                  r1 $ lru/get c0 |a
+                let[] (va c1) r1
+                  assert= (Some 10) va
+                  let
+                      c2 $ lru/put c1 |c 30
+                    assert= (Some 10) (lru/peek c2 |a)
+                    assert= None $ lru/peek c2 |b
+                    assert= (Some 30) (lru/peek c2 |c)
+                    let
+                        c3 $ lru/remove c2 |a
+                      assert= 1 $ lru/len c3
+              let
                   entry $ LogEntry :level (LogLevel :info) :service |wasi-portable-smoke :message "|request \"ok\"\ndone" :request-id (Some v7) :fields $ [] (log-field |uuid_v4 v4)
                   line $ format-json-log entry 1700000000123
                 assert= false $ .includes? line $ char-from-code 10
                 assert= true $ .includes? line "|\"service\":\"wasi-portable-smoke\""
-                log-info! |wasi-portable-smoke "|wasi portable uuid+log+csv+bigint+utc-date smoke passed" (Some v7)
+                log-info! |wasi-portable-smoke "|wasi portable uuid+log+csv+bigint+utc-date+deque+heap+lru smoke passed" (Some v7)
                   [] $ log-field |uuid_v4 v4
                 log-warn! |wasi-portable-smoke "|wasi stderr warn smoke" (Some v4) ([])
           :schema $ quote $ Fn (-> Unit) (:features :io)
@@ -6201,6 +6968,9 @@
           calcit.std.csv :refer $ parse-csv-row parse-csv format-csv
           calcit.std.utc-date :refer $ CalendarDate weekday-mon0 format-ymd parse-ymd
           calcit.std.bigint :as bigint
+          calcit.std.deque :as deque
+          calcit.std.heap :as heap
+          calcit.std.lru :as lru
     'calcit.std.test.process $ %{} 'FileEntry
       :defs $ {} $ 'main!
         %{} 'CodeEntry
