@@ -1,6 +1,6 @@
 
 {} (:calcit-version |>=0.80.1)
-  :version |0.9.0
+  :version |0.9.1
   :dependencies $ {}
   :wasi-components $ {}
     |calcit:std-compress/ops@0.1.0 $ {} (:component |components/calcit-std-compress.wasm)

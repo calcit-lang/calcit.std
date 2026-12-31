@@ -1741,29 +1741,31 @@
           :doc "|Internal helper doubling embedded double-quote characters for RFC 4180 CSV."
           :code $ quote $ defn csv-escape-quotes (s)
             let
-                n $ &str:count s
-                q $ char-from-code 34
+                chars $ split s |
+                n $ &list:count chars
+                qq $ &str:concat (char-from-code 34) (char-from-code 34)
+                parts $ assert-type (&buf-list:new) (BufList String)
               loop
                   i 0
-                  acc |
-                if (&>= i n) acc $ let
-                    ch $ &str:slice s i $ &+ i 1
-                    code $ get-char-code ch
-                  if (&= code 34)
-                    recur (&+ i 1)
-                      &str:concat acc $ &str:concat q q
-                    recur (&+ i 1) (&str:concat acc ch)
+                if (&>= i n)
+                  .join-string (&buf-list:to-list parts) |
+                  let
+                      ch $ &list:nth chars i
+                      code $ get-char-code ch
+                    if (&= code 34) (&buf-list:push parts qq) (&buf-list:push parts ch)
+                    recur $ &+ i 1
           :schema $ quote $ Fn String (-> String)
           :tags $ #{} :internal
         'csv-needs-quoting? $ %{} 'CodeEntry
           :doc "|Internal predicate checking whether a CSV field requires quoting."
           :code $ quote $ defn csv-needs-quoting? (s)
             let
-                n $ &str:count s
+                chars $ split s |
+                n $ &list:count chars
               loop
                   i 0
                 if (&>= i n) false $ let
-                    code $ get-char-code $ &str:slice s i (&+ i 1)
+                    code $ get-char-code $ &list:nth chars i
                   if
                     or (&= code 44) (&= code 34) (&= code 10) (&= code 13)
                     , true $ recur $ &+ i 1
@@ -1775,31 +1777,50 @@
             let
                 n $ count rows
                 nl $ char-from-code 10
+                lines $ assert-type (&buf-list:new) (BufList String)
               loop
                   i 0
-                  acc |
-                if (&>= i n) acc $ let
-                    r $ match (.get rows i)
-                      (:some v) v
-                      (:none) ([])
-                    formatted $ format-csv-row r
-                    next-acc $ if (&= i 0) formatted $ &str:concat acc (&str:concat nl formatted)
-                  recur (&+ i 1) next-acc
+                if (&>= i n)
+                  .join-string (&buf-list:to-list lines) nl
+                  let
+                      r $ match (.get rows i)
+                        (:some v) v
+                        (:none) ([])
+                    &buf-list:push lines $ format-csv-row r
+                    recur $ &+ i 1
           :schema $ quote $ Fn
             List $ List String
             -> String
-          :tests $ [] $ %{} 'TestEntry (:name |round-trip)
-            :code $ quote $ let
-                lf $ char-from-code 10
-                rows $ [] ([] |name |note |empty) ([] |Ada "|Hello, \"World\"" |)
-                  [] |Bob
-                    &str:concat |multi $ &str:concat lf |line
-                    , |end
-                encoded $ calcit.std.csv/format-csv rows
-              assert= | $ calcit.std.csv/format-csv $ []
-              assert= |a,b,c $ calcit.std.csv/format-csv-row $ [] |a |b |c
-              assert= rows $ calcit.std.csv/parse-csv encoded
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |round-trip)
+              :code $ quote $ let
+                  lf $ char-from-code 10
+                  rows $ [] ([] |name |note |empty) ([] |Ada "|Hello, \"World\"" |)
+                    [] |Bob
+                      &str:concat |multi $ &str:concat lf |line
+                      , |end
+                  encoded $ calcit.std.csv/format-csv rows
+                assert= | $ calcit.std.csv/format-csv $ []
+                assert= |a,b,c $ calcit.std.csv/format-csv-row $ [] |a |b |c
+                assert= rows $ calcit.std.csv/parse-csv encoded
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |large-round-trip)
+              :code $ quote $ let
+                  buf $ assert-type (&buf-list:new)
+                    BufList $ List String
+                loop
+                    i 0
+                  if (&>= i 2000)
+                    let
+                        rows $ &buf-list:to-list buf
+                        encoded $ calcit.std.csv/format-csv rows
+                        parsed $ calcit.std.csv/parse-csv encoded
+                      assert= 2000 $ count parsed
+                      assert= rows parsed
+                    do
+                      &buf-list:push buf $ [] (str i) |alpha "|beta, \"quoted\"" |gamma
+                      recur $ &+ i 1
+              :tags $ #{} :unit
         'format-csv-field $ %{} 'CodeEntry
           :doc "|Format a single CSV field per RFC 4180, quoting when it contains commas, quotes, or line breaks."
           :code $ quote $ defn format-csv-field (field)
@@ -1829,84 +1850,104 @@
           :code $ quote $ defn format-csv-row (fields)
             let
                 n $ count fields
+                parts $ assert-type (&buf-list:new) (BufList String)
               loop
                   i 0
-                  acc |
-                if (&>= i n) acc $ let
-                    f $ match (.get fields i)
-                      (:some v) v
-                      (:none) |
-                    formatted $ format-csv-field f
-                    next-acc $ if (&= i 0) formatted $ &str:concat acc (&str:concat |, formatted)
-                  recur (&+ i 1) next-acc
+                if (&>= i n)
+                  .join-string (&buf-list:to-list parts) |,
+                  let
+                      f $ match (.get fields i)
+                        (:some v) v
+                        (:none) |
+                    &buf-list:push parts $ format-csv-field f
+                    recur $ &+ i 1
           :schema $ quote $ Fn (List String) (-> String)
         'parse-csv $ %{} 'CodeEntry
           :doc "|Parse multi-line RFC 4180 CSV text (LF or CRLF, skipping trailing empty line) into rows of field strings."
           :code $ quote $ defn parse-csv (text)
             let
-                n $ &str:count text
+                chars $ split text |
+                n $ &list:count chars
               if (&= n 0) ([])
-                loop
-                    i 0
-                    in-quote false
-                    field-started false
-                    buf |
-                    row $ assert-type ([]) (List String)
-                    rows $ assert-type ([])
-                      List $ List String
-                  if (&>= i n)
-                    if
-                      or field-started
-                        not $ empty? row
-                        &> (&str:count buf) 0
-                      conj rows $ conj row buf
-                      , rows
-                    let
-                        ch $ &str:slice text i $ &+ i 1
-                        code $ get-char-code ch
-                      if in-quote
-                        if (&= code 34)
-                          if
-                            and
-                              &< (&+ i 1) n
-                              &=
-                                get-char-code $ &str:slice text (&+ i 1) (&+ i 2)
-                                , 34
-                            recur (&+ i 2) true true (&str:concat buf ch) row rows
-                            recur (&+ i 1) false true buf row rows
-                          recur (&+ i 1) true true (&str:concat buf ch) row rows
-                        cond
-                            &= code 44
-                            recur (&+ i 1) false true | (conj row buf) rows
-                          (and (&= code 34) (&= (&str:count buf) 0))
-                            recur (&+ i 1) true true buf row rows
-                          (&= code 13)
-                            let
-                                next-i $ if
-                                  and
-                                    &< (&+ i 1) n
-                                    &=
-                                      get-char-code $ &str:slice text (&+ i 1) (&+ i 2)
-                                      , 10
-                                  &+ i 2
-                                  &+ i 1
-                                done-row $ if
+                let
+                    rows $ assert-type (&buf-list:new)
+                      BufList $ List String
+                  loop
+                      i 0
+                      in-quote false
+                      field-started false
+                      buf $ assert-type (&buf-list:new) (BufList String)
+                      row $ assert-type (&buf-list:new) (BufList String)
+                    if (&>= i n)
+                      do
+                        when
+                          or field-started
+                            &> (&buf-list:count row) 0
+                            &> (&buf-list:count buf) 0
+                          &buf-list:push row $ .join-string (&buf-list:to-list buf) |
+                          &buf-list:push rows $ &buf-list:to-list row
+                        &buf-list:to-list rows
+                      let
+                          ch $ &list:nth chars i
+                          code $ get-char-code ch
+                        if in-quote
+                          if (&= code 34)
+                            if
+                              and
+                                &< (&+ i 1) n
+                                &=
+                                  get-char-code $ &list:nth chars $ &+ i 1
+                                  , 34
+                              do (&buf-list:push buf ch)
+                                recur (&+ i 2) true true buf row
+                              recur (&+ i 1) false true buf row
+                            do (&buf-list:push buf ch)
+                              recur (&+ i 1) true true buf row
+                          cond
+                              &= code 44
+                              do
+                                &buf-list:push row $ .join-string (&buf-list:to-list buf) |
+                                recur (&+ i 1) false true
+                                  assert-type (&buf-list:new) (BufList String)
+                                  , row
+                            (and (&= code 34) (&= (&buf-list:count buf) 0))
+                              recur (&+ i 1) true true buf row
+                            (&= code 13)
+                              let
+                                  next-i $ if
+                                    and
+                                      &< (&+ i 1) n
+                                      &=
+                                        get-char-code $ &list:nth chars $ &+ i 1
+                                        , 10
+                                    &+ i 2
+                                    &+ i 1
+                                if
                                   or field-started
-                                    not $ empty? row
-                                    &> (&str:count buf) 0
-                                  conj row buf
-                                  []
-                              recur next-i false false | ([]) (conj rows done-row)
-                          (&= code 10)
-                            let
-                                done-row $ if
+                                    &> (&buf-list:count row) 0
+                                    &> (&buf-list:count buf) 0
+                                  do
+                                    &buf-list:push row $ .join-string (&buf-list:to-list buf) |
+                                    &buf-list:push rows $ &buf-list:to-list row
+                                  &buf-list:push rows $ []
+                                recur next-i false false
+                                  assert-type (&buf-list:new) (BufList String)
+                                  assert-type (&buf-list:new) (BufList String)
+                            (&= code 10)
+                              do
+                                if
                                   or field-started
-                                    not $ empty? row
-                                    &> (&str:count buf) 0
-                                  conj row buf
-                                  []
-                              recur (&+ i 1) false false | ([]) (conj rows done-row)
-                          true $ recur (&+ i 1) false true (&str:concat buf ch) row rows
+                                    &> (&buf-list:count row) 0
+                                    &> (&buf-list:count buf) 0
+                                  do
+                                    &buf-list:push row $ .join-string (&buf-list:to-list buf) |
+                                    &buf-list:push rows $ &buf-list:to-list row
+                                  &buf-list:push rows $ []
+                                recur (&+ i 1) false false
+                                  assert-type (&buf-list:new) (BufList String)
+                                  assert-type (&buf-list:new) (BufList String)
+                            true $ do (&buf-list:push buf ch)
+                              recur (&+ i 1) false true buf row
           :schema $ quote $ Fn String
             -> $ List $ List String
           :tests $ [] $ %{} 'TestEntry (:name |multiline-and-crlf)
@@ -1933,34 +1974,44 @@
           :doc "|Parse a single RFC 4180 CSV row into a list of field strings, handling quoted fields, escaped quotes, and embedded commas."
           :code $ quote $ defn parse-csv-row (line)
             let
-                n $ &str:count line
+                chars $ split line |
+                n $ &list:count chars
               if (&= n 0) ([])
-                loop
-                    i 0
-                    in-quote false
-                    buf |
-                    fields $ assert-type ([]) (List String)
-                  if (&>= i n) (conj fields buf)
-                    let
-                        ch $ &str:slice line i $ &+ i 1
-                        code $ get-char-code ch
-                      if in-quote
-                        if (&= code 34)
-                          if
-                            and
-                              &< (&+ i 1) n
-                              &=
-                                get-char-code $ &str:slice line (&+ i 1) (&+ i 2)
-                                , 34
-                            recur (&+ i 2) true (&str:concat buf ch) fields
-                            recur (&+ i 1) false buf fields
-                          recur (&+ i 1) true (&str:concat buf ch) fields
-                        cond
-                            &= code 44
-                            recur (&+ i 1) false | $ conj fields buf
-                          (and (&= code 34) (&= (&str:count buf) 0))
-                            recur (&+ i 1) true buf fields
-                          true $ recur (&+ i 1) false (&str:concat buf ch) fields
+                let
+                    fields $ assert-type (&buf-list:new) (BufList String)
+                  loop
+                      i 0
+                      in-quote false
+                      buf $ assert-type (&buf-list:new) (BufList String)
+                    if (&>= i n)
+                      do
+                        &buf-list:push fields $ .join-string (&buf-list:to-list buf) |
+                        &buf-list:to-list fields
+                      let
+                          ch $ &list:nth chars i
+                          code $ get-char-code ch
+                        if in-quote
+                          if (&= code 34)
+                            if
+                              and
+                                &< (&+ i 1) n
+                                &=
+                                  get-char-code $ &list:nth chars $ &+ i 1
+                                  , 34
+                              do (&buf-list:push buf ch)
+                                recur (&+ i 2) true buf
+                              recur (&+ i 1) false buf
+                            do (&buf-list:push buf ch)
+                              recur (&+ i 1) true buf
+                          cond
+                              &= code 44
+                              do
+                                &buf-list:push fields $ .join-string (&buf-list:to-list buf) |
+                                recur (&+ i 1) false $ assert-type (&buf-list:new) (BufList String)
+                            (and (&= code 34) (&= (&buf-list:count buf) 0))
+                              recur (&+ i 1) true buf
+                            true $ do (&buf-list:push buf ch)
+                              recur (&+ i 1) false buf
           :schema $ quote $ Fn String
             -> $ List String
           :tests $ [] $ %{} 'TestEntry (:name |rfc4180-row-cases)
@@ -2254,71 +2305,80 @@
           :tags $ #{} :internal
         'b64-decode-loop $ %{} 'CodeEntry
           :doc "|Internal Base64/Base64URL decoding loop over unpadded input."
-          :code $ quote $ defn b64-decode-loop (s i n url? acc)
-            if (&>= i n) (Result :ok acc)
-              let
-                  rem $ &- n i
-                if (&< rem 2) (Result :err "|base64-decode: invalid trailing length")
+          :code $ quote $ defn b64-decode-loop (s i0 n url? acc)
+            let
+                chars $ split s |
+                out $ assert-type (&buf-list:new) (BufList Number)
+              &buf-list:concat out acc
+              loop
+                  i i0
+                if (&>= i n)
+                  Result :ok $ &buf-list:to-list out
                   let
-                      v0 $ b64-char-val
-                        &str:slice s i $ &+ i 1
-                        , url?
-                      v1 $ b64-char-val
-                        &str:slice s (&+ i 1) (&+ i 2)
-                        , url?
-                    match v0
-                      (:none) (Result :err "|base64-decode: invalid character")
-                      (:some a)
-                        match v1
+                      rem $ &- n i
+                    if (&< rem 2) (Result :err "|base64-decode: invalid trailing length")
+                      let
+                          v0 $ b64-char-val (&list:nth chars i) url?
+                          v1 $ b64-char-val
+                            &list:nth chars $ &+ i 1
+                            , url?
+                        match v0
                           (:none) (Result :err "|base64-decode: invalid character")
-                          (:some b)
-                            cond
-                                &= rem 2
-                                if
-                                  not= (bit-and b 15) 0
-                                  Result :err "|base64-decode: non-zero trailing bits"
-                                  let
-                                      byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
-                                    Result :ok $ append acc byte0
-                              (&= rem 3)
-                                match
-                                  b64-char-val
-                                    &str:slice s (&+ i 2) (&+ i 3)
-                                    , url?
-                                  (:none) (Result :err "|base64-decode: invalid character")
-                                  (:some c)
+                          (:some a)
+                            match v1
+                              (:none) (Result :err "|base64-decode: invalid character")
+                              (:some b)
+                                cond
+                                    &= rem 2
                                     if
-                                      not= (bit-and c 3) 0
+                                      not= (bit-and b 15) 0
                                       Result :err "|base64-decode: non-zero trailing bits"
                                       let
                                           byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
-                                          byte1 $ bit-or
-                                            bit-shl (bit-and b 15) 4
-                                            bit-shr c 2
-                                        Result :ok $ append (append acc byte0) byte1
-                              true $ match
-                                b64-char-val
-                                  &str:slice s (&+ i 2) (&+ i 3)
-                                  , url?
-                                (:none) (Result :err "|base64-decode: invalid character")
-                                (:some c)
-                                  match
+                                        &buf-list:push out byte0
+                                        Result :ok $ &buf-list:to-list out
+                                  (&= rem 3)
+                                    match
+                                      b64-char-val
+                                        &list:nth chars $ &+ i 2
+                                        , url?
+                                      (:none) (Result :err "|base64-decode: invalid character")
+                                      (:some c)
+                                        if
+                                          not= (bit-and c 3) 0
+                                          Result :err "|base64-decode: non-zero trailing bits"
+                                          let
+                                              byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                              byte1 $ bit-or
+                                                bit-shl (bit-and b 15) 4
+                                                bit-shr c 2
+                                            &buf-list:push out byte0
+                                            &buf-list:push out byte1
+                                            Result :ok $ &buf-list:to-list out
+                                  true $ match
                                     b64-char-val
-                                      &str:slice s (&+ i 3) (&+ i 4)
+                                      &list:nth chars $ &+ i 2
                                       , url?
                                     (:none) (Result :err "|base64-decode: invalid character")
-                                    (:some d)
-                                      let
-                                          byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
-                                          byte1 $ bit-or
-                                            bit-shl (bit-and b 15) 4
-                                            bit-shr c 2
-                                          byte2 $ bit-or
-                                            bit-shl (bit-and c 3) 6
-                                            , d
-                                        recur s (&+ i 4) n url? $ append
-                                          append (append acc byte0) byte1
-                                          , byte2
+                                    (:some c)
+                                      match
+                                        b64-char-val
+                                          &list:nth chars $ &+ i 3
+                                          , url?
+                                        (:none) (Result :err "|base64-decode: invalid character")
+                                        (:some d)
+                                          let
+                                              byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                              byte1 $ bit-or
+                                                bit-shl (bit-and b 15) 4
+                                                bit-shr c 2
+                                              byte2 $ bit-or
+                                                bit-shl (bit-and c 3) 6
+                                                , d
+                                            &buf-list:push out byte0
+                                            &buf-list:push out byte1
+                                            &buf-list:push out byte2
+                                            recur $ &+ i 4
           :schema $ quote $ Fn String Number Number Bool (List Number)
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -2327,36 +2387,38 @@
           :code $ quote $ defn b64-encode-core (bs alphabet pad?)
             let
                 n $ &list:count bs
+                out $ assert-type (&buf-list:new) (BufList String)
               loop
                   i 0
-                  out |
-                if (&>= i n) out $ let
-                    rem $ &- n i
-                    b0 $ byte-at bs i
-                    b1 $ if (&> rem 1)
-                      byte-at bs $ &+ i 1
-                      , 0
-                    b2 $ if (&> rem 2)
-                      byte-at bs $ &+ i 2
-                      , 0
-                    c0 $ bit-and (bit-shr b0 2) 63
-                    c1 $ bit-or
-                      bit-shl (bit-and b0 3) 4
-                      bit-and (bit-shr b1 4) 15
-                    c2 $ bit-or
-                      bit-shl (bit-and b1 15) 2
-                      bit-and (bit-shr b2 6) 3
-                    c3 $ bit-and b2 63
-                    s0 $ &str:slice alphabet c0 $ &+ c0 1
-                    s1 $ &str:slice alphabet c1 $ &+ c1 1
-                    s2 $ if (&> rem 1)
-                      &str:slice alphabet c2 $ &+ c2 1
-                      if pad? |= |
-                    s3 $ if (&> rem 2)
-                      &str:slice alphabet c3 $ &+ c3 1
-                      if pad? |= |
-                  recur (&+ i 3)
-                    &str:concat out $ &str:concat s0 $ &str:concat s1 (&str:concat s2 s3)
+                if (&>= i n)
+                  .join-string (&buf-list:to-list out) |
+                  let
+                      rem $ &- n i
+                      b0 $ byte-at bs i
+                      b1 $ if (&> rem 1)
+                        byte-at bs $ &+ i 1
+                        , 0
+                      b2 $ if (&> rem 2)
+                        byte-at bs $ &+ i 2
+                        , 0
+                      c0 $ bit-and (bit-shr b0 2) 63
+                      c1 $ bit-or
+                        bit-shl (bit-and b0 3) 4
+                        bit-and (bit-shr b1 4) 15
+                      c2 $ bit-or
+                        bit-shl (bit-and b1 15) 2
+                        bit-and (bit-shr b2 6) 3
+                      c3 $ bit-and b2 63
+                      s0 $ &str:slice alphabet c0 $ &+ c0 1
+                      s1 $ &str:slice alphabet c1 $ &+ c1 1
+                      s2 $ if (&> rem 1)
+                        &str:slice alphabet c2 $ &+ c2 1
+                        if pad? |= |
+                      s3 $ if (&> rem 2)
+                        &str:slice alphabet c3 $ &+ c3 1
+                        if pad? |= |
+                    &buf-list:push out $ &str:concat s0 $ &str:concat s1 (&str:concat s2 s3)
+                    recur $ &+ i 3
           :schema $ quote $ Fn (List Number) String Bool (-> String)
           :tags $ #{} :internal
         'base64-decode $ %{} 'CodeEntry
@@ -2423,6 +2485,24 @@
           :code $ quote $ defn base64-encode-bytes (bs)
             b64-encode-core bs |ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/ true
           :schema $ quote $ Fn (List Number) (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |large-round-trip)
+            :code $ quote $ let
+                buf $ assert-type (&buf-list:new) (BufList Number)
+              loop
+                  i 0
+                if (&>= i 5000)
+                  let
+                      bs $ &buf-list:to-list buf
+                      b64 $ calcit.std.encoding/base64-encode-bytes bs
+                      hex $ calcit.std.encoding/hex-encode-bytes bs
+                    assert= 6668 $ &str:count b64
+                    assert= (Result :ok bs) (calcit.std.encoding/base64-decode-bytes b64)
+                    assert= 10000 $ &str:count hex
+                    assert= (Result :ok bs) (calcit.std.encoding/hex-decode-bytes hex)
+                  do
+                    &buf-list:push buf $ &number:rem i 256
+                    recur $ &+ i 1
+            :tags $ #{} :unit
         'base64url-decode $ %{} 'CodeEntry
           :doc "|Decode RFC 4648 §5 Base64URL into a strict UTF-8 String."
           :code $ quote $ defn base64url-decode (s)
@@ -2539,20 +2619,29 @@
           :schema $ quote $ Fn String
             -> $ Result (List Number) String
         'hex-decode-loop $ %{} 'CodeEntry (:doc "|Internal hex decoding loop.")
-          :code $ quote $ defn hex-decode-loop (s i n acc)
-            if (&>= i n) (Result :ok acc)
-              let
-                  c0 $ &str:slice s i $ &+ i 1
-                  c1 $ &str:slice s (&+ i 1) (&+ i 2)
-                match (hex-char->nibble c0)
-                  (:none)
-                    Result :err $ &str:concat "|hex-decode: invalid hex character: " c0
-                  (:some hi)
-                    match (hex-char->nibble c1)
+          :code $ quote $ defn hex-decode-loop (s i0 n acc)
+            let
+                chars $ split s |
+                out $ assert-type (&buf-list:new) (BufList Number)
+              &buf-list:concat out acc
+              loop
+                  i i0
+                if (&>= i n)
+                  Result :ok $ &buf-list:to-list out
+                  let
+                      c0 $ &list:nth chars i
+                      c1 $ &list:nth chars $ &+ i 1
+                    match (hex-char->nibble c0)
                       (:none)
-                        Result :err $ &str:concat "|hex-decode: invalid hex character: " c1
-                      (:some lo)
-                        recur s (&+ i 2) n $ append acc $ &+ (&* hi 16) lo
+                        Result :err $ &str:concat "|hex-decode: invalid hex character: " c0
+                      (:some hi)
+                        match (hex-char->nibble c1)
+                          (:none)
+                            Result :err $ &str:concat "|hex-decode: invalid hex character: " c1
+                          (:some lo)
+                            do
+                              &buf-list:push out $ &+ (&* hi 16) lo
+                              recur $ &+ i 2
           :schema $ quote $ Fn String Number Number (List Number)
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -2599,27 +2688,35 @@
               assert-detect identity $ .err? $ calcit.std.encoding/url-decode |bad%ZZ
             :tags $ #{} :unit
         'url-decode-loop $ %{} 'CodeEntry (:doc "|Internal RFC 3986 percent-decoding loop.")
-          :code $ quote $ defn url-decode-loop (s i n acc)
-            if (&>= i n) (Result :ok acc)
-              let
-                  ch $ &str:slice s i $ &+ i 1
-                if (&= ch |%)
-                  if
-                    &>= (&+ i 2) n
-                    Result :err "|url-decode: incomplete percent-escape"
-                    match
-                      hex-char->nibble $ &str:slice s (&+ i 1) (&+ i 2)
-                      (:none) (Result :err "|url-decode: invalid hex escape")
-                      (:some hi)
-                        match
-                          hex-char->nibble $ &str:slice s (&+ i 2) (&+ i 3)
-                          (:none) (Result :err "|url-decode: invalid hex escape")
-                          (:some lo)
-                            recur s (&+ i 3) n $ append acc $ &+ (&* hi 16) lo
+          :code $ quote $ defn url-decode-loop (s i0 n acc)
+            let
+                chars $ split s |
+                out $ assert-type (&buf-list:new) (BufList Number)
+              &buf-list:concat out acc
+              loop
+                  i i0
+                if (&>= i n)
+                  Result :ok $ &buf-list:to-list out
                   let
-                      ch-bytes $ string->utf8-bytes ch
-                      next-acc $ foldl ch-bytes acc $ fn (cur b) (append cur b)
-                    recur s (&+ i 1) n next-acc
+                      ch $ &list:nth chars i
+                    if (&= ch |%)
+                      if
+                        &>= (&+ i 2) n
+                        Result :err "|url-decode: incomplete percent-escape"
+                        match
+                          hex-char->nibble $ &list:nth chars $ &+ i 1
+                          (:none) (Result :err "|url-decode: invalid hex escape")
+                          (:some hi)
+                            match
+                              hex-char->nibble $ &list:nth chars $ &+ i 2
+                              (:none) (Result :err "|url-decode: invalid hex escape")
+                              (:some lo)
+                                do
+                                  &buf-list:push out $ &+ (&* hi 16) lo
+                                  recur $ &+ i 3
+                      do
+                        &buf-list:concat out $ string->utf8-bytes ch
+                        recur $ &+ i 1
           :schema $ quote $ Fn String Number Number (List Number)
             -> $ Result (List Number) String
           :tags $ #{} :internal
@@ -2629,16 +2726,19 @@
             let
                 bs $ string->utf8-bytes s
                 n $ &list:count bs
+                out $ assert-type (&buf-list:new) (BufList String)
               loop
                   i 0
-                  out |
-                if (&>= i n) out $ let
-                    b $ byte-at bs i
-                    piece $ if (url-unreserved? b) (char-from-code b)
-                      &str:concat |% $ &str:concat
-                        hex-nibble-upper $ bit-and (bit-shr b 4) 15
-                        hex-nibble-upper $ bit-and b 15
-                  recur (&+ i 1) (&str:concat out piece)
+                if (&>= i n)
+                  .join-string (&buf-list:to-list out) |
+                  let
+                      b $ byte-at bs i
+                      piece $ if (url-unreserved? b) (char-from-code b)
+                        &str:concat |% $ &str:concat
+                          hex-nibble-upper $ bit-and (bit-shr b 4) 15
+                          hex-nibble-upper $ bit-and b 15
+                    &buf-list:push out piece
+                    recur $ &+ i 1
           :schema $ quote $ Fn String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |rfc3986-vectors)
             :code $ quote $ do
@@ -2665,16 +2765,18 @@
           :code $ quote $ defn utf8-bytes->string (bs)
             let
                 n $ &list:count bs
+                out $ assert-type (&buf-list:new) (BufList String)
               loop
                   i 0
-                  out |
-                if (&>= i n) (Result :ok out)
+                if (&>= i n)
+                  Result :ok $ .join-string (&buf-list:to-list out) |
                   let
                       b0 $ byte-at bs i
                     cond
                         &< b0 128
-                        recur (&+ i 1)
-                          &str:concat out $ char-from-code b0
+                        do
+                          &buf-list:push out $ char-from-code b0
+                          recur $ &+ i 1
                       (and (&>= b0 194) (&<= b0 223))
                         if
                           &>= (&+ i 1) n
@@ -2688,8 +2790,8 @@
                                   cp $ bit-or
                                     bit-shl (bit-and b0 31) 6
                                     bit-and b1 63
-                                recur (&+ i 2)
-                                  &str:concat out $ char-from-code cp
+                                &buf-list:push out $ char-from-code cp
+                                recur $ &+ i 2
                       (and (&>= b0 224) (&<= b0 239))
                         if
                           &>= (&+ i 2) n
@@ -2713,8 +2815,9 @@
                                     Result :err "|invalid UTF-8: overlong 3-byte encoding"
                                   (and (&>= cp 55296) (&<= cp 57343))
                                     Result :err "|invalid UTF-8: surrogate codepoint"
-                                  true $ recur (&+ i 3)
-                                    &str:concat out $ char-from-code cp
+                                  true $ do
+                                    &buf-list:push out $ char-from-code cp
+                                    recur $ &+ i 3
                       (and (&>= b0 240) (&<= b0 244))
                         if
                           &>= (&+ i 3) n
@@ -2741,8 +2844,9 @@
                                     &< cp 65536
                                     Result :err "|invalid UTF-8: overlong 4-byte encoding"
                                   (&> cp 1114111) (Result :err "|invalid UTF-8: codepoint out of range")
-                                  true $ recur (&+ i 4)
-                                    &str:concat out $ char-from-code cp
+                                  true $ do
+                                    &buf-list:push out $ char-from-code cp
+                                    recur $ &+ i 4
                       true $ Result :err "|invalid UTF-8: illegal leading byte"
           :schema $ quote $ Fn (List Number)
             -> $ Result String String
@@ -5063,11 +5167,21 @@
         'bytes->hex $ %{} 'CodeEntry
           :doc "|Format list of byte integers 0..255 into lowercase hex string"
           :code $ quote $ defn bytes->hex (bs idx total acc)
-            if (&>= idx total) acc $ let
-                b $ &list:nth bs idx
-                hi $ bit-and (bit-shr b 4) 15
-                lo $ bit-and b 15
-              recur bs (&+ idx 1) total $ &str:concat acc $ &str:concat (hex-nibble hi) (hex-nibble lo)
+            let
+                parts $ assert-type (&buf-list:new) (BufList String)
+              when
+                &> (&str:count acc) 0
+                &buf-list:push parts acc
+              loop
+                  i idx
+                if (&>= i total)
+                  .join-string (&buf-list:to-list parts) |
+                  let
+                      b $ &list:nth bs i
+                      hi $ bit-and (bit-shr b 4) 15
+                      lo $ bit-and b 15
+                    &buf-list:push parts $ &str:concat (hex-nibble hi) (hex-nibble lo)
+                    recur $ &+ i 1
           :schema $ quote $ Fn (List Number) Number Number String (-> String)
         'clamp $ %{} 'CodeEntry
           :doc "|Clamp number x into the inclusive range [lo, hi]."
@@ -5348,30 +5462,34 @@
             -> $ List Number
         'string->utf8-loop $ %{} 'CodeEntry (:doc "|UTF-8 codepoint loop matching RFC 3629")
           :code $ quote $ defn string->utf8-loop (s idx total acc)
-            if (&>= idx total) acc $ let
-                ch $ &str:slice s idx $ &+ idx 1
-                cp $ get-char-code ch
-                next-acc $ cond
-                    &< cp 128
-                    append acc cp
-                  (&< cp 2048)
-                    append
-                      append acc $ bit-or 192 $ bit-shr cp 6
-                      bit-or 128 $ bit-and cp 63
-                  (&< cp 65536)
-                    append
-                      append
-                        append acc $ bit-or 224 $ bit-shr cp 12
-                        bit-or 128 $ bit-and (bit-shr cp 6) 63
-                      bit-or 128 $ bit-and cp 63
-                  true $ append
-                    append
-                      append
-                        append acc $ bit-or 240 $ bit-shr cp 18
-                        bit-or 128 $ bit-and (bit-shr cp 12) 63
-                      bit-or 128 $ bit-and (bit-shr cp 6) 63
-                    bit-or 128 $ bit-and cp 63
-              recur s (&+ idx 1) total next-acc
+            let
+                chars $ split s |
+                out $ assert-type (&buf-list:new) (BufList Number)
+              &buf-list:concat out acc
+              loop
+                  i idx
+                if (&>= i total) (&buf-list:to-list out)
+                  let
+                      ch $ &list:nth chars i
+                      cp $ get-char-code ch
+                    cond
+                        &< cp 128
+                        &buf-list:push out cp
+                      (&< cp 2048)
+                        do
+                          &buf-list:push out $ bit-or 192 $ bit-shr cp 6
+                          &buf-list:push out $ bit-or 128 $ bit-and cp 63
+                      (&< cp 65536)
+                        do
+                          &buf-list:push out $ bit-or 224 $ bit-shr cp 12
+                          &buf-list:push out $ bit-or 128 $ bit-and (bit-shr cp 6) 63
+                          &buf-list:push out $ bit-or 128 $ bit-and cp 63
+                      true $ do
+                        &buf-list:push out $ bit-or 240 $ bit-shr cp 18
+                        &buf-list:push out $ bit-or 128 $ bit-and (bit-shr cp 12) 63
+                        &buf-list:push out $ bit-or 128 $ bit-and (bit-shr cp 6) 63
+                        &buf-list:push out $ bit-or 128 $ bit-and cp 63
+                    recur $ &+ i 1
           :schema $ quote $ Fn String Number Number (List Number)
             -> $ List Number
         'ushr32 $ %{} 'CodeEntry
