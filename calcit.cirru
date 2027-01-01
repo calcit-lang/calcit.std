@@ -1658,7 +1658,6 @@
         'argon2id-hash-text $ %{} 'CodeEntry
           :doc "|Hash a UTF-8 password string with Argon2id (m=19456 KiB, t=2, p=1) and caller-supplied salt (>= 8 bytes), returning a PHC string."
           :code $ quote $ defn argon2id-hash-text (password salt)
-            fn-type $ Fn String Buffer $ -> (Result String String)
             argon2id-hash (.to-utf8-bytes password) salt
           :schema $ quote $ Fn String Buffer
             -> $ Result String String
@@ -1670,7 +1669,6 @@
         'argon2id-verify-text $ %{} 'CodeEntry
           :doc "|Verify a UTF-8 password string against an Argon2id PHC string in constant time."
           :code $ quote $ defn argon2id-verify-text (password phc-hash)
-            fn-type $ Fn String String $ -> (Result Bool String)
             argon2id-verify (.to-utf8-bytes password) phc-hash
           :schema $ quote $ Fn String String
             -> $ Result Bool String
@@ -1691,7 +1689,6 @@
         'constant-time-eq-text $ %{} 'CodeEntry
           :doc "|Compare two UTF-8 strings by their raw byte representations in constant time."
           :code $ quote $ defn constant-time-eq-text (a b)
-            fn-type $ Fn String String $ -> Bool
             constant-time-eq (.to-utf8-bytes a) (.to-utf8-bytes b)
           :schema $ quote $ Fn String String (-> Bool)
         'ed25519-public-key $ %{} 'CodeEntry
@@ -1715,7 +1712,6 @@
         'hmac-sha256-text $ %{} 'CodeEntry
           :doc "|Compute 32-byte HMAC-SHA256 MAC over a UTF-8 key string and UTF-8 data string."
           :code $ quote $ defn hmac-sha256-text (key data)
-            fn-type $ Fn String String $ -> Buffer
             hmac-sha256 (.to-utf8-bytes key) (.to-utf8-bytes data)
           :schema $ quote $ Fn String String (-> Buffer)
         'hmac-sha256-verify $ %{} 'CodeEntry
@@ -1725,7 +1721,6 @@
         'hmac-sha256-verify-text $ %{} 'CodeEntry
           :doc "|Verify 32-byte HMAC-SHA256 MAC against a UTF-8 key string and UTF-8 data string in constant time."
           :code $ quote $ defn hmac-sha256-verify-text (key data expected-mac)
-            fn-type $ Fn String String Buffer $ -> Bool
             hmac-sha256-verify (.to-utf8-bytes key) (.to-utf8-bytes data) expected-mac
           :schema $ quote $ Fn String String Buffer (-> Bool)
         'pbkdf2-hmac-sha256 $ %{} 'CodeEntry
@@ -4944,7 +4939,6 @@
                           match attach-res
                             (:ok _cap)
                               Result :ok $ ProcessStreamTask :cancel-fn $ fn (reason)
-                                fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
                                 decode-unit $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_std) |cancel_stream_process stream-id reason
                             (:err msg)
                               do
@@ -5324,7 +5318,6 @@
                       Result :err $ ProcessError :unsupported-backend msg
                     (:ok _)
                       Result :ok $ ProcessStreamTask :cancel-fn $ fn (_reason)
-                        fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
                         if (deref cancelled-ref) &unit $ do (reset! cancelled-ref true)
                           let
                               _ $ try-js $ .remove-listener sig-proc |SIGINT listener
@@ -5652,9 +5645,7 @@
                                     (:none)
                                       do
                                         let
-                                            _ $ .on-error child |error $ fn (_err)
-                                              fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
-                                              , &unit
+                                            _ $ .on-error child |error $ fn (_err) &unit
                                           , &unit
                                         Result :err $ ProcessError :spawn-failed $ str "|failed to spawn `" program "|`"
                                     (:some _pid)
@@ -5687,7 +5678,6 @@
                                               (:some out-stream)
                                                 let
                                                     _ $ .on out-stream |data $ fn (chunk)
-                                                      fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
                                                       if (deref finished-ref) &unit $ match
                                                         try-js $ .decode out-decoder chunk stream-decode-opts
                                                         (:ok decoded)
@@ -5712,7 +5702,6 @@
                                               (:some err-stream)
                                                 let
                                                     _ $ .on err-stream |data $ fn (chunk)
-                                                      fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
                                                       if (deref finished-ref) &unit $ match
                                                         try-js $ .decode err-decoder chunk stream-decode-opts
                                                         (:ok decoded)
@@ -5740,7 +5729,6 @@
                                                     do
                                                       let
                                                           _ $ .on in-stream |error $ fn (raw-in-err)
-                                                            fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
                                                             if (deref finished-ref) &unit $ let
                                                                 msg $ match (js-value:as-object raw-in-err)
                                                                   (:some eo)
@@ -5765,13 +5753,11 @@
                                               (:some timers)
                                                 let
                                                     handle $ .set-timeout timers
-                                                      fn ()
-                                                        fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                                                        if (deref finished-ref) &unit $ do
-                                                          let
-                                                              _ $ .kill child |SIGKILL
-                                                            , &unit
-                                                          finish-with! $ ProcessStreamEvent :error $ ProcessError :timeout timeout-ms
+                                                      fn () $ if (deref finished-ref) &unit $ do
+                                                        let
+                                                            _ $ .kill child |SIGKILL
+                                                          , &unit
+                                                        finish-with! $ ProcessStreamEvent :error $ ProcessError :timeout timeout-ms
                                                       , timeout-ms
                                                   reset! timer-ref $ Some handle
                                                   , &unit
@@ -5779,7 +5765,6 @@
                                           (:none) &unit
                                         let
                                             _ $ .on-error child |error $ fn (raw-err)
-                                              fn-type $ Fn JsValue (-> Unit) (:features :io :js-ffi :state)
                                               let
                                                   msg $ match (js-value:as-object raw-err)
                                                     (:some eo)
@@ -5789,7 +5774,6 @@
                                                     (:none) "|stream process error"
                                                 finish-with! $ ProcessStreamEvent :error $ ProcessError :spawn-failed msg
                                             _ $ .on-close child |close $ fn (raw-code raw-signal)
-                                              fn-type $ Fn JsValue JsValue (-> Unit) (:features :io :js-ffi :state)
                                               if (deref finished-ref) &unit $ match
                                                 try-js $ .flush out-decoder
                                                 (:err msg)
@@ -5823,7 +5807,6 @@
                                                         finish-with! $ ProcessStreamEvent :exit $ ProcessResult :exit-code exit-code :signal signal :success? success? :stdout | :stderr | :timed-out? false
                                           , &unit
                                         Result :ok $ ProcessStreamTask :cancel-fn $ fn (reason)
-                                          fn-type $ Fn String (-> Unit) (:features :io :js-ffi :state)
                                           if (deref finished-ref) &unit $ do
                                             let
                                                 _ $ .kill child |SIGKILL
@@ -7005,7 +6988,6 @@
                 , sync-res
               let
                   ctrl-res $ on-ctrl-c! $ fn ()
-                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
                     swap! *ctrl-c-seen $ fn (n) (+ n 1)
                     , &unit
                 match ctrl-res
@@ -7017,7 +6999,6 @@
                   s1 $ stream-process!
                     [] |sh |-c "|test -f native-capabilities.md && cat && printf 'env=%s\\n' \"$CALCIT_JS_STREAM_VAR\" && printf 'err-stream\\n' >&2 && exit 3"
                     , stream-opts $ fn (ev)
-                      fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
                       match ev
                         (:stdout line)
                           do
@@ -7043,7 +7024,6 @@
                   s2 $ stream-process! ([] |sh |-c "|exec sleep 3")
                     struct-with default-process-options $ :timeout-ms $ Some 60
                     fn (ev)
-                      fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
                       match ev
                         (:error err)
                           match err
@@ -7055,7 +7035,6 @@
                 assert= true $ .ok? s2
               let
                   s3 $ stream-process! ([] |sh |-c "|exec sleep 5") default-process-options $ fn (ev)
-                    fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
                     match ev
                       (:error err)
                         match err
