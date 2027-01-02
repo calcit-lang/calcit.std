@@ -148,23 +148,24 @@
             :code $ quote $ do
               assert-detect identity $ .err? $ calcit.std.bigint/div-rem calcit.std.bigint/one calcit.std.bigint/zero
               let
-                  check-div $ fn (a-str b-str q-str r-str)
-                    fn-type $ Fn String String String String $ -> Unit
-                    match (calcit.std.bigint/from-string a-str)
-                      (:err e) (raise e)
-                      (:ok a)
-                        match (calcit.std.bigint/from-string b-str)
-                          (:err e) (raise e)
-                          (:ok b)
-                            match (calcit.std.bigint/div-rem a b)
-                              (:err e) (raise e)
-                              (:ok dr)
-                                do
-                                  assert= q-str $ calcit.std.bigint/to-string $ :quotient dr
-                                  assert= r-str $ calcit.std.bigint/to-string $ :remainder dr
-                                  assert= a $ calcit.std.bigint/add
-                                    calcit.std.bigint/mul (:quotient dr) b
-                                    :remainder dr
+                  check-div $ the
+                    Fn String String String String $ -> Unit
+                    fn (a-str b-str q-str r-str)
+                      match (calcit.std.bigint/from-string a-str)
+                        (:err e) (raise e)
+                        (:ok a)
+                          match (calcit.std.bigint/from-string b-str)
+                            (:err e) (raise e)
+                            (:ok b)
+                              match (calcit.std.bigint/div-rem a b)
+                                (:err e) (raise e)
+                                (:ok dr)
+                                  do
+                                    assert= q-str $ calcit.std.bigint/to-string $ :quotient dr
+                                    assert= r-str $ calcit.std.bigint/to-string $ :remainder dr
+                                    assert= a $ calcit.std.bigint/add
+                                      calcit.std.bigint/mul (:quotient dr) b
+                                      :remainder dr
                 check-div |10 |3 |3 |1
                 check-div |-10 |3 |-3 |-1
                 check-div |10 |-3 |-3 |1
@@ -819,24 +820,22 @@
                   (:list _)
                     Result :err "|Expected operator symbol at start of Cirru EDN list"
                   (:leaf op)
-                    cond
-                        &= op |do
-                        let
-                            cnt $ &list:count items
-                          if (&<= cnt 1)
-                            Result :ok $ add-edn-node st $ EdnNode :nil
-                            eval-cirru-node cirru-nodes
-                              &list:nth items $ &- cnt 1
-                              , st $ &+ depth 1
-                      (or (&= op |{}) (&= op |&{}))
-                        eval-cirru-map cirru-nodes items 1 (&list:count items) ([]) st $ &+ depth 1
-                      (or (&= op |[]) (or (&= op |') (&= op |list)))
-                        eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |vec
-                      (&= op |#{})
-                        eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |set
-                      (&= op |::)
-                        eval-cirru-tuple cirru-nodes items st $ &+ depth 1
-                      true $ Result :err $ &str:concat "|Unsupported Cirru EDN operator: " op
+                    match op
+                      |do $ let
+                          cnt $ &list:count items
+                        if (&<= cnt 1)
+                          Result :ok $ add-edn-node st $ EdnNode :nil
+                          eval-cirru-node cirru-nodes
+                            &list:nth items $ &- cnt 1
+                            , st $ &+ depth 1
+                      |{} $ eval-cirru-map cirru-nodes items 1 (&list:count items) ([]) st $ &+ depth 1
+                      |&{} $ eval-cirru-map cirru-nodes items 1 (&list:count items) ([]) st $ &+ depth 1
+                      |[] $ eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |vec
+                      |' $ eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |vec
+                      |list $ eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |vec
+                      |#{} $ eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |set
+                      |:: $ eval-cirru-tuple cirru-nodes items st $ &+ depth 1
+                      _ $ Result :err $ &str:concat "|Unsupported Cirru EDN operator: " op
           :schema $ quote $ Fn (List AstNode) (List Number) EdnBuildState Number
             -> $ Result EdnStep String
         'eval-cirru-map $ %{} 'CodeEntry (:doc "|Evaluate {} pair list entries into EdnNode :map")
@@ -1243,29 +1242,22 @@
             if (&>= idx n) (Result :err "|Unterminated quoted string in Cirru EDN")
               let
                   ch $ &str:slice line idx $ &+ idx 1
-                cond
-                    &= ch "|\""
-                    Result :ok $ ScanTextStep :text acc :next $ &+ idx 1
-                  (&= ch |\)
-                    if
-                      &>= (&+ idx 1) n
-                      Result :err "|Trailing backslash inside Cirru EDN string"
-                      let
-                          esc $ &str:slice line (&+ idx 1) (&+ idx 2)
-                          next-idx $ &+ idx 2
-                        cond
-                            &= esc "|\""
-                            recur line next-idx n $ &str:concat acc "|\""
-                          (&= esc |\)
-                            recur line next-idx n $ &str:concat acc |\
-                          (&= esc |n)
-                            recur line next-idx n $ &str:concat acc "|\n"
-                          (&= esc |t)
-                            recur line next-idx n $ &str:concat acc "|\t"
-                          (&= esc |r)
-                            recur line next-idx n $ &str:concat acc "|"
-                          true $ Result :err $ &str:concat "|Unsupported escape in Cirru EDN: \\" esc
-                  true $ recur line (&+ idx 1) n $ &str:concat acc ch
+                match ch
+                  "|\"" $ Result :ok $ ScanTextStep :text acc :next (&+ idx 1)
+                  |\ $ if
+                    &>= (&+ idx 1) n
+                    Result :err "|Trailing backslash inside Cirru EDN string"
+                    let
+                        esc $ &str:slice line (&+ idx 1) (&+ idx 2)
+                        next-idx $ &+ idx 2
+                      match esc
+                        "|\"" $ recur line next-idx n $ &str:concat acc "|\""
+                        |\ $ recur line next-idx n $ &str:concat acc |\
+                        |n $ recur line next-idx n $ &str:concat acc "|\n"
+                        |t $ recur line next-idx n $ &str:concat acc "|\t"
+                        |r $ recur line next-idx n $ &str:concat acc "|"
+                        _ $ Result :err $ &str:concat "|Unsupported escape in Cirru EDN: \\" esc
+                  _ $ recur line (&+ idx 1) n $ &str:concat acc ch
           :schema $ quote $ Fn String Number Number String
             -> $ Result ScanTextStep String
         'split-cr-lines $ %{} 'CodeEntry (:doc "|Split text into lines stripping optional CR")
@@ -1307,33 +1299,28 @@
             if (&>= idx n) (Result :ok acc)
               let
                   ch $ &str:slice line idx $ &+ idx 1
-                cond
-                    &= ch "| "
-                    recur line (&+ idx 1) n acc
-                  (&= ch |;) (Result :ok acc)
-                  (&= ch "|(")
-                    recur line (&+ idx 1) n $ append acc $ CirruTok :open
-                  (&= ch "|)")
-                    recur line (&+ idx 1) n $ append acc $ CirruTok :close
-                  (&= ch |$)
-                    let
-                        is-delim $ or
-                          &= (&+ idx 1) n
-                          let
-                              next-ch $ &str:slice line (&+ idx 1) (&+ idx 2)
-                            or (&= next-ch "| ") (&= next-ch "|)")
-                      if is-delim
-                        recur line (&+ idx 1) n $ append acc $ CirruTok :dollar
+                match ch
+                  "| " $ recur line (&+ idx 1) n acc
+                  |; $ Result :ok acc
+                  "|(" $ recur line (&+ idx 1) n $ append acc (CirruTok :open)
+                  "|)" $ recur line (&+ idx 1) n $ append acc (CirruTok :close)
+                  |$ $ let
+                      is-delim $ or
+                        &= (&+ idx 1) n
                         let
-                            atom-res $ scan-atom line idx (&+ idx 1) n
-                          recur line (:next atom-res) n $ append acc $ CirruTok :atom (:text atom-res)
-                  (&= ch "|\"")
-                    match
-                      scan-quoted line (&+ idx 1) n |
-                      (:err msg) (Result :err msg)
-                      (:ok res)
-                        recur line (:next res) n $ append acc $ CirruTok :atom (:text res)
-                  true $ let
+                            next-ch $ &str:slice line (&+ idx 1) (&+ idx 2)
+                          or (&= next-ch "| ") (&= next-ch "|)")
+                    if is-delim
+                      recur line (&+ idx 1) n $ append acc $ CirruTok :dollar
+                      let
+                          atom-res $ scan-atom line idx (&+ idx 1) n
+                        recur line (:next atom-res) n $ append acc $ CirruTok :atom (:text atom-res)
+                  "|\"" $ match
+                    scan-quoted line (&+ idx 1) n |
+                    (:err msg) (Result :err msg)
+                    (:ok res)
+                      recur line (:next res) n $ append acc $ CirruTok :atom (:text res)
+                  _ $ let
                       atom-res $ scan-atom line idx (&+ idx 1) n
                       atom-s $ :text atom-res
                       next-idx $ :next atom-res
@@ -2596,34 +2583,32 @@
                             match v1
                               (:none) (Result :err "|base64-decode: invalid character")
                               (:some b)
-                                cond
-                                    &= rem 2
-                                    if
-                                      not= (bit-and b 15) 0
-                                      Result :err "|base64-decode: non-zero trailing bits"
-                                      let
-                                          byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
-                                        &buf-list:push out byte0
-                                        Result :ok $ &buf-list:to-list out
-                                  (&= rem 3)
-                                    match
-                                      b64-char-val
-                                        &list:nth chars $ &+ i 2
-                                        , url?
-                                      (:none) (Result :err "|base64-decode: invalid character")
-                                      (:some c)
-                                        if
-                                          not= (bit-and c 3) 0
-                                          Result :err "|base64-decode: non-zero trailing bits"
-                                          let
-                                              byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
-                                              byte1 $ bit-or
-                                                bit-shl (bit-and b 15) 4
-                                                bit-shr c 2
-                                            &buf-list:push out byte0
-                                            &buf-list:push out byte1
-                                            Result :ok $ &buf-list:to-list out
-                                  true $ match
+                                match rem
+                                  2 $ if
+                                    not= (bit-and b 15) 0
+                                    Result :err "|base64-decode: non-zero trailing bits"
+                                    let
+                                        byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                      &buf-list:push out byte0
+                                      Result :ok $ &buf-list:to-list out
+                                  3 $ match
+                                    b64-char-val
+                                      &list:nth chars $ &+ i 2
+                                      , url?
+                                    (:none) (Result :err "|base64-decode: invalid character")
+                                    (:some c)
+                                      if
+                                        not= (bit-and c 3) 0
+                                        Result :err "|base64-decode: non-zero trailing bits"
+                                        let
+                                            byte0 $ bit-or (bit-shl a 2) (bit-shr b 4)
+                                            byte1 $ bit-or
+                                              bit-shl (bit-and b 15) 4
+                                              bit-shr c 2
+                                          &buf-list:push out byte0
+                                          &buf-list:push out byte1
+                                          Result :ok $ &buf-list:to-list out
+                                  _ $ match
                                     b64-char-val
                                       &list:nth chars $ &+ i 2
                                       , url?
@@ -3492,11 +3477,10 @@
                   cur singletons
                 let
                     n $ count cur
-                  cond
-                      &= n 0
-                      MinHeap :empty
-                    (&= n 1) (&list:nth cur 0)
-                    true $ recur $ merge-pairs cur
+                  match n
+                    0 $ MinHeap :empty
+                    1 $ &list:nth cur 0
+                    _ $ recur $ merge-pairs cur
           :schema $ quote $ Fn
             List $ HeapEntry V
             -> $ MinHeap V
@@ -3887,16 +3871,13 @@
           :code $ quote $ defn parse-log-level (s)
             let
                 norm $ ascii-lower $ .trim s
-              cond
-                  &= norm |debug
-                  Some $ LogLevel :debug
-                (&= norm |info)
-                  Some $ LogLevel :info
-                (or (&= norm |warn) (&= norm |warning))
-                  Some $ LogLevel :warn
-                (&= norm |error)
-                  Some $ LogLevel :error
-                true None
+              match norm
+                |debug $ Some $ LogLevel :debug
+                |info $ Some $ LogLevel :info
+                |warn $ Some $ LogLevel :warn
+                |warning $ Some $ LogLevel :warn
+                |error $ Some $ LogLevel :error
+                _ None
           :schema $ quote $ Fn String
             -> $ Option LogLevel
           :tests $ [] $ %{} 'TestEntry (:name |parses-levels-case-insensitively)
@@ -4233,20 +4214,17 @@
                   idx $ &- n 1
                 if (&< idx 0) None $ let
                     ch $ &str:slice p idx $ &+ idx 1
-                  cond
-                      or (&= ch |/) (&= ch |\)
-                      , None
-                    (&= ch |.)
-                      if
-                        or
-                          &= idx $ &- n 1
-                          &= idx 0
-                        , None $ let
-                            prev $ &str:slice p (&- idx 1) idx
-                          if
-                            or (&= prev |/) (&= prev |\)
-                            , None $ Some idx
-                    true $ recur $ &- idx 1
+                  match ch (|/ None) (|\ None)
+                    |. $ if
+                      or
+                        &= idx $ &- n 1
+                        &= idx 0
+                      , None $ let
+                          prev $ &str:slice p (&- idx 1) idx
+                        if
+                          or (&= prev |/) (&= prev |\)
+                          , None $ Some idx
+                    _ $ recur $ &- idx 1
           :schema $ quote $ Fn String
             -> $ Option Number
           :tags $ #{} :internal
@@ -4400,22 +4378,19 @@
                   parts $ p .split |/
                   init-stack $ []
                   stack $ foldl parts init-stack $ fn (acc seg)
-                    cond
-                        or (&= seg |) (&= seg |.)
-                        , acc
-                      (&= seg |..)
-                        let
-                            n $ &list:count acc
-                            can-pop? $ and (&> n 0)
-                              not=
-                                match (acc .last)
-                                  (:some s) s
-                                  (:none) |
-                                , |..
-                          if can-pop?
-                            &list:slice acc 0 $ &- n 1
-                            if abs? acc $ append acc |..
-                      true $ append acc seg
+                    match seg (| acc) (|. acc)
+                      |.. $ let
+                          n $ &list:count acc
+                          can-pop? $ and (&> n 0)
+                            not=
+                              match (acc .last)
+                                (:some s) s
+                                (:none) |
+                              , |..
+                        if can-pop?
+                          &list:slice acc 0 $ &- n 1
+                          if abs? acc $ append acc |..
+                      _ $ append acc seg
                   joined $ join-string stack |/
                 cond
                   abs? $ &str:concat |/ joined
@@ -4574,10 +4549,8 @@
           :doc "|ProcessStreamControl implementation for ProcessStreamTask."
           :code $ quote $ defimpl ProcessStreamTask ProcessStreamControl
             .cancel! $ fn (self)
-              fn-type $ Fn ProcessStreamTask (-> Unit) (:features :io :js-ffi :state)
               (:cancel-fn self) |cancelled
             .cancel-with! $ fn (self reason)
-              fn-type $ Fn ProcessStreamTask String (-> Unit) (:features :io :js-ffi :state)
               (:cancel-fn self) reason
           :schema $ quote Impl
           :tags $ #{} :internal
@@ -4612,21 +4585,17 @@
           :code $ quote $ defn decode-stream-event-wire (wire)
             let
                 kind $ :kind wire
-              cond
-                  = kind |stdout
-                  ProcessStreamEvent :stdout $ :text wire
-                (= kind |stderr)
-                  ProcessStreamEvent :stderr $ :text wire
-                (= kind |exit)
-                  match (:result wire)
-                    (:some result) (ProcessStreamEvent :exit result)
-                    (:none)
-                      ProcessStreamEvent :error $ ProcessError :spawn-failed "|missing ProcessResult in exit stream event"
-                (= kind |error)
-                  ProcessStreamEvent :error $ decode-wire-error (:error-kind wire)
-                    Some $ :text wire
-                    :error-timeout-ms wire
-                true $ ProcessStreamEvent :error $ ProcessError :spawn-failed (str "|unknown stream event kind: " kind)
+              match kind
+                |stdout $ ProcessStreamEvent :stdout $ :text wire
+                |stderr $ ProcessStreamEvent :stderr $ :text wire
+                |exit $ match (:result wire)
+                  (:some result) (ProcessStreamEvent :exit result)
+                  (:none)
+                    ProcessStreamEvent :error $ ProcessError :spawn-failed "|missing ProcessResult in exit stream event"
+                |error $ ProcessStreamEvent :error $ decode-wire-error (:error-kind wire)
+                  Some $ :text wire
+                  :error-timeout-ms wire
+                _ $ ProcessStreamEvent :error $ ProcessError :spawn-failed (str "|unknown stream event kind: " kind)
           :schema $ quote $ Fn RawStreamEventWire (-> ProcessStreamEvent)
           :tags $ #{} :internal
         'decode-wire-error $ %{} 'CodeEntry
@@ -4635,16 +4604,14 @@
             let
                 kind $ .unwrap-or opt-kind |spawn-failed
                 msg $ .unwrap-or opt-message |
-              cond
-                  = kind |spawn-failed
-                  ProcessError :spawn-failed msg
-                (= kind |invalid-utf8) (ProcessError :invalid-utf8 msg)
-                (= kind |stdin-failed) (ProcessError :stdin-failed msg)
-                (= kind |timeout)
-                  ProcessError :timeout $ .unwrap-or opt-timeout-ms 0
-                (= kind |unsupported-backend) (ProcessError :unsupported-backend msg)
-                (= kind |cancelled) (ProcessError :cancelled msg)
-                true $ ProcessError :spawn-failed $ str "|unknown process error kind: " kind "| " msg
+              match kind
+                |spawn-failed $ ProcessError :spawn-failed msg
+                |invalid-utf8 $ ProcessError :invalid-utf8 msg
+                |stdin-failed $ ProcessError :stdin-failed msg
+                |timeout $ ProcessError :timeout $ .unwrap-or opt-timeout-ms 0
+                |unsupported-backend $ ProcessError :unsupported-backend msg
+                |cancelled $ ProcessError :cancelled msg
+                _ $ ProcessError :spawn-failed $ str "|unknown process error kind: " kind "| " msg
           :schema $ quote $ Fn (Option String) (Option String) (Option Number) (-> ProcessError)
           :tags $ #{} :internal
         'default-process-options $ %{} 'CodeEntry
@@ -4959,9 +4926,9 @@
             :features :io :js-ffi :state
           :tests $ [] $ %{} 'TestEntry (:name |synchronous-spawn-failure-returns-err)
             :code $ quote $ let
-                noop-cb $ fn (_event)
-                  fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
-                  , &unit
+                noop-cb $ the
+                  Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                  fn (_event) &unit
                 missing-res $ stream-process! ([] |/nonexistent-calcit-std-bin-xyz) default-process-options noop-cb
                 empty-res $ stream-process! ([]) default-process-options noop-cb
               assert= true $ match missing-res
@@ -5157,7 +5124,6 @@
                   , base-env
                 pairs $ .to-list env-overrides
               foldl pairs &unit $ fn (_acc pair)
-                fn-type $ Fn Unit (Tuple String String) (-> Unit) (:features :js-ffi)
                 let[] (k v) pair $ let
                     _ $ .set! reflect target k v
                   , &unit
@@ -5233,71 +5199,75 @@
           :tests $ []
             %{} 'TestEntry (:name |browser-returns-unsupported-backend)
               :code $ quote $ let
-                  check-browser! $ fn ()
-                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                    let
-                        fake-browser $ js-value:from $ to-js-dict (JsEmptyDict)
-                        noop $ fn ()
-                          fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                          , &unit
-                        res $ on-ctrl-c-with-global! fake-browser noop
-                      assert= true $ match res
-                        (:err err)
-                          match err
-                            (:unsupported-backend _) true
-                            _ false
-                        (:ok _) false
-                    , &unit
+                  check-browser! $ the
+                    Fn (-> Unit) (:features :io :js-ffi :state)
+                    fn ()
+                      let
+                          fake-browser $ js-value:from $ to-js-dict (JsEmptyDict)
+                          noop $ the
+                            Fn (-> Unit) (:features :io :js-ffi :state)
+                            fn () &unit
+                          res $ on-ctrl-c-with-global! fake-browser noop
+                        assert= true $ match res
+                          (:err err)
+                            match err
+                              (:unsupported-backend _) true
+                              _ false
+                          (:ok _) false
+                      , &unit
                 check-browser!
               :tags $ #{} :js-process :unit
             %{} 'TestEntry (:name |registers-sigint-and-cancels-idempotently)
               :code $ quote $ let
-                  check-sigint! $ fn ()
-                    fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                    match
-                      resolve-node-signal-host-from $ js-value:from js/globalThis
-                      (:none)
-                        raise "|expected Node.js process signal host in js-process test"
-                      (:some sig-proc)
-                        let
-                            before $ .listener-count sig-proc |SIGINT
-                            *seen1 $ ref 0
-                            *seen2 $ ref 0
-                            res1 $ on-ctrl-c! $ fn ()
-                              fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                              swap! *seen1 $ fn (n) (+ n 1)
-                              , &unit
-                            res2 $ on-ctrl-c! $ fn ()
-                              fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                              swap! *seen2 $ fn (n) (+ n 1)
-                              , &unit
-                          match res1
-                            (:err err)
-                              raise $ format-process-error err
-                            (:ok task1)
-                              match res2
-                                (:err err)
-                                  raise $ format-process-error err
-                                (:ok task2)
-                                  do
-                                    assert= (+ before 2) (.listener-count sig-proc |SIGINT)
-                                    let
-                                        _ $ .emit sig-proc |SIGINT
-                                      , &unit
-                                    assert= 1 @*seen1
-                                    assert= 1 @*seen2
-                                    .cancel-with! task1 |first-cancel
-                                    .cancel! task1
-                                    assert= (+ before 1) (.listener-count sig-proc |SIGINT)
-                                    let
-                                        _ $ .emit sig-proc |SIGINT
-                                      , &unit
-                                    assert= 1 @*seen1
-                                    assert= 2 @*seen2
-                                    .cancel! task2
-                                    .cancel-with! task2 |second-cancel
-                                    assert= before $ .listener-count sig-proc |SIGINT
-                    , &unit
+                  check-sigint! $ the
+                    Fn (-> Unit) (:features :io :js-ffi :state)
+                    fn ()
+                      match
+                        resolve-node-signal-host-from $ js-value:from js/globalThis
+                        (:none)
+                          raise "|expected Node.js process signal host in js-process test"
+                        (:some sig-proc)
+                          let
+                              before $ .listener-count sig-proc |SIGINT
+                              *seen1 $ ref 0
+                              *seen2 $ ref 0
+                              res1 $ on-ctrl-c! $ the
+                                Fn (-> Unit) (:features :io :js-ffi :state)
+                                fn ()
+                                  swap! *seen1 $ fn (n) (+ n 1)
+                                  , &unit
+                              res2 $ on-ctrl-c! $ the
+                                Fn (-> Unit) (:features :io :js-ffi :state)
+                                fn ()
+                                  swap! *seen2 $ fn (n) (+ n 1)
+                                  , &unit
+                            match res1
+                              (:err err)
+                                raise $ format-process-error err
+                              (:ok task1)
+                                match res2
+                                  (:err err)
+                                    raise $ format-process-error err
+                                  (:ok task2)
+                                    do
+                                      assert= (+ before 2) (.listener-count sig-proc |SIGINT)
+                                      let
+                                          _ $ .emit sig-proc |SIGINT
+                                        , &unit
+                                      assert= 1 @*seen1
+                                      assert= 1 @*seen2
+                                      .cancel-with! task1 |first-cancel
+                                      .cancel! task1
+                                      assert= (+ before 1) (.listener-count sig-proc |SIGINT)
+                                      let
+                                          _ $ .emit sig-proc |SIGINT
+                                        , &unit
+                                      assert= 1 @*seen1
+                                      assert= 2 @*seen2
+                                      .cancel! task2
+                                      .cancel-with! task2 |second-cancel
+                                      assert= before $ .listener-count sig-proc |SIGINT
+                      , &unit
                 check-sigint!
               :tags $ #{} :js-process :unit
         'on-ctrl-c-with-global! $ %{} 'CodeEntry
@@ -5309,9 +5279,7 @@
               (:some sig-proc)
                 let
                     cancelled-ref $ ref false
-                    listener $ fn ()
-                      fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                      if (deref cancelled-ref) &unit $ f
+                    listener $ fn () $ if (deref cancelled-ref) &unit (f)
                   match
                     try-js $ .on sig-proc |SIGINT listener
                     (:err msg)
@@ -5391,18 +5359,19 @@
           :tests $ []
             %{} 'TestEntry (:name |browser-returns-unsupported-backend)
               :code $ quote $ let
-                  run-check! $ fn ()
-                    fn-type $ Fn (-> Unit) (:features :js-ffi)
-                    let
-                        fake-browser-global $ js-value:from $ to-js-dict (JsEmptyDict)
-                        res $ run-process-with-global! fake-browser-global ([] |echo |hello) default-process-options
-                      assert= true $ match res
-                        (:err err)
-                          match err
-                            (:unsupported-backend _) true
-                            _ false
-                        (:ok _) false
-                    , &unit
+                  run-check! $ the
+                    Fn (-> Unit) (:features :js-ffi)
+                    fn ()
+                      let
+                          fake-browser-global $ js-value:from $ to-js-dict (JsEmptyDict)
+                          res $ run-process-with-global! fake-browser-global ([] |echo |hello) default-process-options
+                        assert= true $ match res
+                          (:err err)
+                            match err
+                              (:unsupported-backend _) true
+                              _ false
+                          (:ok _) false
+                      , &unit
                 run-check!
               :tags $ #{} :js-process :unit
             %{} 'TestEntry (:name |zero-and-nonzero-exit-with-streams)
@@ -5536,12 +5505,11 @@
                                           msg $ .unwrap-or
                                             js-value:as-string $ .get reflect err-obj |message
                                             , "|process execution failed"
-                                        cond
-                                            = code |ETIMEDOUT
-                                            Result :err $ ProcessError :timeout $ .unwrap-or (:timeout-ms options) 0
-                                          (= code |EPIPE)
-                                            Result :err $ ProcessError :stdin-failed msg
-                                          true $ Result :err $ ProcessError :spawn-failed msg
+                                        match code
+                                          |ETIMEDOUT $ Result :err $ ProcessError :timeout
+                                            .unwrap-or (:timeout-ms options) 0
+                                          |EPIPE $ Result :err $ ProcessError :stdin-failed msg
+                                          _ $ Result :err $ ProcessError :spawn-failed msg
                                   match
                                     decode-js-output-buffer (.get reflect res-obj |stdout) |stdout
                                     (:err err) (Result :err err)
@@ -5574,35 +5542,36 @@
           :tests $ [] $ %{} 'TestEntry
             :name |browser-and-spawn-failures-return-structured-err
             :code $ quote $ let
-                check-stream! $ fn ()
-                  fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-                  let
-                      noop-cb $ fn (_ev)
-                        fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
-                        , &unit
-                      fake-browser $ js-value:from $ to-js-dict (JsEmptyDict)
-                      browser-res $ stream-process-with-global! fake-browser ([] |echo |hi) default-process-options noop-cb
-                      missing-res $ stream-process! ([] |/nonexistent-calcit-js-stream-bin-xyz) default-process-options noop-cb
-                      empty-res $ stream-process! ([]) default-process-options noop-cb
-                    assert= true $ match browser-res
-                      (:err err)
-                        match err
-                          (:unsupported-backend _) true
-                          _ false
-                      (:ok _) false
-                    assert= true $ match missing-res
-                      (:err err)
-                        match err
-                          (:spawn-failed _) true
-                          _ false
-                      (:ok _) false
-                    assert= true $ match empty-res
-                      (:err err)
-                        match err
-                          (:spawn-failed _) true
-                          _ false
-                      (:ok _) false
-                  , &unit
+                check-stream! $ the
+                  Fn (-> Unit) (:features :io :js-ffi :state)
+                  fn ()
+                    let
+                        noop-cb $ the
+                          Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                          fn (_ev) &unit
+                        fake-browser $ js-value:from $ to-js-dict (JsEmptyDict)
+                        browser-res $ stream-process-with-global! fake-browser ([] |echo |hi) default-process-options noop-cb
+                        missing-res $ stream-process! ([] |/nonexistent-calcit-js-stream-bin-xyz) default-process-options noop-cb
+                        empty-res $ stream-process! ([]) default-process-options noop-cb
+                      assert= true $ match browser-res
+                        (:err err)
+                          match err
+                            (:unsupported-backend _) true
+                            _ false
+                        (:ok _) false
+                      assert= true $ match missing-res
+                        (:err err)
+                          match err
+                            (:spawn-failed _) true
+                            _ false
+                        (:ok _) false
+                      assert= true $ match empty-res
+                        (:err err)
+                          match err
+                            (:spawn-failed _) true
+                            _ false
+                        (:ok _) false
+                    , &unit
               check-stream!
             :tags $ #{} :js-process :unit
         'stream-process-with-global! $ %{} 'CodeEntry
@@ -5653,18 +5622,19 @@
                                           finished-ref $ ref false
                                           timer-ref $ ref $ assert-type None (Option JsValue)
                                           timers-opt $ try-js-cast js/globalThis JsTimersGlobalHost
-                                          clear-timer! $ fn ()
-                                            fn-type $ Fn (-> Unit) (:features :js-ffi :state)
-                                            match (deref timer-ref)
+                                          clear-timer! $ the
+                                            Fn (-> Unit) (:features :js-ffi :state)
+                                            fn () $ match (deref timer-ref)
                                               (:some handle)
                                                 do (reset! timer-ref None)
                                                   match timers-opt
                                                     (:some timers) (.clear-timeout timers handle)
                                                     (:none) &unit
                                               (:none) &unit
-                                          finish-with! $ fn (terminal-ev)
-                                            fn-type $ Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
-                                            if (deref finished-ref) &unit $ do (reset! finished-ref true) (clear-timer!) (f terminal-ev)
+                                          finish-with! $ the
+                                            Fn ProcessStreamEvent (-> Unit) (:features :io :js-ffi :state)
+                                            fn (terminal-ev)
+                                              if (deref finished-ref) &unit $ do (reset! finished-ref true) (clear-timer!) (f terminal-ev)
                                           fatal-init $ to-js-dict $ JsTextDecoderInitDesc :fatal true
                                           stream-decode-opts $ to-js-dict $ JsTextDecodeOptsDesc :stream true
                                           out-decoder $ js-cast (calcit.js/new js/TextDecoder |utf-8 fatal-init) JsTextDecoderHost
@@ -7205,14 +7175,9 @@
         'days-in-month $ %{} 'CodeEntry
           :doc "|Return the number of days in (year, month) for 1..12, or 0 for invalid month."
           :code $ quote $ defn days-in-month (y m)
-            cond
-                or (&= m 1) (&= m 3) (&= m 5) (&= m 7) (&= m 8) (&= m 10) (&= m 12)
-                , 31
-              (or (&= m 4) (&= m 6) (&= m 9) (&= m 11))
-                , 30
-              (&= m 2)
-                if (leap-year? y) 29 28
-              true 0
+            match m (1 31) (3 31) (5 31) (7 31) (8 31) (10 31) (12 31) (4 30) (6 30) (9 30) (11 30)
+              2 $ if (leap-year? y) 29 28
+              _ 0
           :schema $ quote $ Fn Number Number (-> Number)
         'diff-ms $ %{} 'CodeEntry
           :doc "|Return signed millisecond difference (a - b) between two UtcDateTime values."
@@ -7391,13 +7356,11 @@
                       and (&>= code 48) (&<= code 57)
                       let
                           d $ &- code 48
-                          next-ms $ cond
-                              &= digits 0
-                              &+ ms-acc $ &* d 100
-                            (&= digits 1)
-                              &+ ms-acc $ &* d 10
-                            (&= digits 2) (&+ ms-acc d)
-                            true ms-acc
+                          next-ms $ match digits
+                            0 $ &+ ms-acc $ &* d 100
+                            1 $ &+ ms-acc $ &* d 10
+                            2 $ &+ ms-acc d
+                            _ ms-acc
                         recur (&+ i 1) (&+ digits 1) next-ms
                       if (&= digits 0)
                         Result :err "|parse-iso8601: missing fractional digits after '.'"
@@ -7503,38 +7466,36 @@
           :code $ quote $ defn parse-tz-offset-ms (s pos n)
             let
                 rem $ &- n pos
-              cond
-                  &= rem 1
-                  let
-                      ch $ &str:slice s pos $ &+ pos 1
-                    if
-                      or (&= ch |Z) (&= ch |z)
-                      Result :ok 0
-                      Result :err "|parse-iso8601: invalid timezone suffix"
-                (&= rem 6)
-                  let
-                      sign-ch $ &str:slice s pos $ &+ pos 1
-                      colon-ch $ &str:slice s (&+ pos 3) (&+ pos 4)
-                    if
-                      and
-                        or (&= sign-ch |+) (&= sign-ch |-)
-                        &= colon-ch |:
-                      match
-                        parse-digits s (&+ pos 1) 2
-                        (:none) (Result :err "|parse-iso8601: invalid timezone offset hour")
-                        (:some oh)
-                          match
-                            parse-digits s (&+ pos 4) 2
-                            (:none) (Result :err "|parse-iso8601: invalid timezone offset minute")
-                            (:some om)
-                              if
-                                or (&> oh 23) (&> om 59)
-                                Result :err "|parse-iso8601: timezone offset out of range"
-                                let
-                                    mag $ &+ (&* oh 3600000) (&* om 60000)
-                                  Result :ok $ if (&= sign-ch |+) mag $ &- 0 mag
-                      Result :err "|parse-iso8601: invalid timezone offset format"
-                true $ Result :err "|parse-iso8601: expected Z or +/-HH:MM timezone"
+              match rem
+                1 $ let
+                    ch $ &str:slice s pos $ &+ pos 1
+                  if
+                    or (&= ch |Z) (&= ch |z)
+                    Result :ok 0
+                    Result :err "|parse-iso8601: invalid timezone suffix"
+                6 $ let
+                    sign-ch $ &str:slice s pos $ &+ pos 1
+                    colon-ch $ &str:slice s (&+ pos 3) (&+ pos 4)
+                  if
+                    and
+                      or (&= sign-ch |+) (&= sign-ch |-)
+                      &= colon-ch |:
+                    match
+                      parse-digits s (&+ pos 1) 2
+                      (:none) (Result :err "|parse-iso8601: invalid timezone offset hour")
+                      (:some oh)
+                        match
+                          parse-digits s (&+ pos 4) 2
+                          (:none) (Result :err "|parse-iso8601: invalid timezone offset minute")
+                          (:some om)
+                            if
+                              or (&> oh 23) (&> om 59)
+                              Result :err "|parse-iso8601: timezone offset out of range"
+                              let
+                                  mag $ &+ (&* oh 3600000) (&* om 60000)
+                                Result :ok $ if (&= sign-ch |+) mag $ &- 0 mag
+                    Result :err "|parse-iso8601: invalid timezone offset format"
+                _ $ Result :err "|parse-iso8601: expected Z or +/-HH:MM timezone"
           :schema $ quote $ Fn String Number Number
             -> $ Result Number String
           :tags $ #{} :internal
@@ -7724,10 +7685,11 @@
           :tests $ []
             %{} 'TestEntry (:name |accepts-nil)
               :code $ quote $ let
-                  check $ fn ()
-                    fn-type $ Fn (-> Unit) (:open :host)
-                    assert= true $ identical? &unit $ decode-unit nil
-                    , &unit
+                  check $ the
+                    Fn (-> Unit) (:open :host)
+                    fn ()
+                      assert= true $ identical? &unit $ decode-unit nil
+                      , &unit
                 check
               :tags $ #{} :unit
             %{} 'TestEntry (:expect-trap "|FFI result decode failed") (:name |rejects-string)
