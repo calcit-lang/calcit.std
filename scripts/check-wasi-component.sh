@@ -54,7 +54,7 @@ verify_component_sha() {
   local expected_sha
   expected_sha="$(
     awk -v target="|$rel_path" '
-      $1 == ":component" && $2 == target { found = 1; next }
+      index($0, "(:component " target ")") > 0 || ($1 == ":component" && $2 == target) { found = 1; next }
       found && $1 == ":sha256" { gsub(/^\|/, "", $2); print $2; exit }
     ' deps.cirru
   )"
